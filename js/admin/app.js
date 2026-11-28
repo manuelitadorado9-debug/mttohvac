@@ -2120,7 +2120,7 @@ async function authPedirNuevaClave() {
             'signature_name:payload->clientSignature->>name',
             'signature_decision:payload->>signatureDecision',
             'signature_decision_at:payload->>signatureDecisionAt',
-            'executions:payload->executions'
+            'progress_snapshot:payload->progressSnapshot'
         ].join(',');
 
         function hvacOrderSummaryFromRow(row) {
@@ -2159,7 +2159,7 @@ async function authPedirNuevaClave() {
                 signatureDecisionAt: row.signature_decision_at || '',
                 clientSignature: (row.signature_timestamp || row.signature_name)
                     ? { timestamp: row.signature_timestamp || '', name: row.signature_name || '' } : null,
-                executions: (row.executions && typeof row.executions === 'object' && !Array.isArray(row.executions)) ? row.executions : {},
+                progressSnapshot: (row.progress_snapshot && typeof row.progress_snapshot === 'object') ? row.progress_snapshot : null,
                 _hvacSummaryOnly: true
             };
         }
@@ -6519,6 +6519,8 @@ async function authPedirNuevaClave() {
             if (eq.code) order.executions[eq.code] = next;
             // No se modifica status, clientSignature, signatureDecision ni technicianFinished.
             order.updatedAt = now;
+            const _sp3 = hvacOrderProgress(order);
+            order.progressSnapshot = { total: _sp3.total, done: _sp3.done, percent: _sp3.percent, capturedAt: now };
 
             const saved = await cloudSaveOrder(order);
             localStorage.setItem('HVAC_ORDERS_BACKUP', JSON.stringify(workOrders));
@@ -6818,6 +6820,8 @@ async function authPedirNuevaClave() {
 
             order.clientSignature = { name: clientName || order.client, signatureImg: sigData, timestamp: new Date().toISOString() };
             order.status = 'COMPLETED';
+            const _sp1 = hvacOrderProgress(order);
+            order.progressSnapshot = { total: _sp1.total, done: _sp1.done, percent: _sp1.percent, capturedAt: new Date().toISOString() };
             hvacToolPickupRequest(order);   // camino 2: queda pendiente la recogida de herramientas
 
             await cloudSaveOrder(order);
@@ -6839,6 +6843,8 @@ async function authPedirNuevaClave() {
 
             order.clientSignature = { name: 'Completado sin firma', signatureImg: null, timestamp: new Date().toISOString() };
             order.status = 'COMPLETED';
+            const _sp2 = hvacOrderProgress(order);
+            order.progressSnapshot = { total: _sp2.total, done: _sp2.done, percent: _sp2.percent, capturedAt: new Date().toISOString() };
             hvacToolPickupRequest(order);   // camino 2: queda pendiente la recogida de herramientas
 
             await cloudSaveOrder(order);
