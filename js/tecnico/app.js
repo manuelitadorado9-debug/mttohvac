@@ -1405,6 +1405,22 @@ async function authPedirNuevaClave() {
         }
 
         function persistOrderLocallyAndSync(order) {
+            // Congela el avance técnico en el payload para que el histórico del admin
+            // siempre pueda mostrar la barra sin depender de llamadas secundarias.
+            try {
+                const ids = [...new Set((order.equipmentIds || []).map(String).filter(Boolean))];
+                const ex = order.executions || {};
+                const done = ids.filter(id => {
+                    const e = ex[id]; return !!e && !e.partial &&
+                    String(e.status || '').toLowerCase() !== 'pending' &&
+                    String(e.status || '').toLowerCase() !== 'in progress';
+                }).length;
+                order.progressSnapshot = {
+                    total: ids.length, done,
+                    percent: ids.length ? Math.round(done / ids.length * 100) : 0,
+                    capturedAt: new Date().toISOString()
+                };
+            } catch (_) {}
             order.updatedAt = new Date().toISOString();
             registrarAuditoria(order.status === 'COMPLETED' ? 'COMPLETAR' : 'EDITAR', 'hvac_orders', order.id);
             const backupKey = 'HVAC_ORDERS_BACKUP';
