@@ -340,8 +340,7 @@
             const cols = [
                 { h: 'Fecha',          w: 18, key: r => dmy(r.work_date),                                      align: 'left'  },
                 { h: 'Técnico',        w: 36, key: r => (r.employee_name || '—'),                              align: 'left'  },
-                { h: 'Origen → Destino', w: 54, key: r => (r.from_client_name || '—') + ' → ' + (r.to_client_name || '—'), align: 'left' },
-                { h: 'Km',             w: 10, key: r => r.distance_km != null ? String(r.distance_km) : '—',  align: 'right' },
+                { h: 'Origen → Destino', w: 64, key: r => (r.from_client_name || '—') + ' → ' + (r.to_client_name || '—'), align: 'left' },
                 { h: 'Valor',          w: 24, key: r => money(r.amount),                                       align: 'right' },
                 { h: 'GPS',            w: 10, key: r => r.source === 'gps' ? 'Sí' : 'No',                     align: 'center'},
             ];
