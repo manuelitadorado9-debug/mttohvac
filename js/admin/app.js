@@ -9248,10 +9248,14 @@ async function authPedirNuevaClave() {
                 const tpOf = x => (x && x.toolPickup && x.toolPickup.status) ? x.toolPickup : null;
                 if (tpOf(o)) return tpOf(o).status === 'DONE' ? 'DONE' : 'PENDING';
                 if (parts.every(p => tpOf(p) && tpOf(p).status === 'DONE')) return 'DONE';
+                // Matriz ya facturada sin toolPickup: anterior al flujo de recogida, no aplica.
+                if (parts.every(p => String(p.status || '').toUpperCase() === 'BILLED')) return null;
                 const lastSig = Math.max(...parts.map(p => parseFlexDate(p.clientSignature && p.clientSignature.timestamp) || 0));
                 return (lastSig && lastSig >= HVAC_TOOLPICKUP_FROM) ? 'PENDING' : null;
             }
             if (o.toolPickup && o.toolPickup.status) return o.toolPickup.status === 'DONE' ? 'DONE' : 'PENDING';
+            // Órdenes ya facturadas sin campo toolPickup son anteriores al flujo de recogida: no aplica.
+            if (st === 'BILLED') return null;
             const t = parseFlexDate(o.clientSignature && o.clientSignature.timestamp);
             return (t && t >= HVAC_TOOLPICKUP_FROM) ? 'PENDING' : null;
         }
