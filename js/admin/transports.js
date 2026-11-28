@@ -289,129 +289,183 @@
         busy = true;
         showToast('Generando PDF…');
         try {
-            /* 1 · Cargar jsPDF */
             let JsPDF;
             try { JsPDF = await loadJsPDF(); }
             catch (e) { return showToast(e.message, 'error'); }
 
-            /* 2 · Obtener datos del corte */
+            /* Membrete oficial (mismo encabezado y pie del recibo de caja menor) */
+            let letterhead;
+            try {
+                if (typeof afcLoadCajaReceiptLetterhead !== 'function') throw new Error('No se pudo cargar el membrete oficial. Recarga la página.');
+                letterhead = await afcLoadCajaReceiptLetterhead();
+            } catch (e) { return showToast(e && e.message ? e.message : 'No se pudo cargar el encabezado y pie de página.', 'error'); }
+
             const r = await rpc('ops_tr_cut_detail', Object.assign(auth(), { p_cut_id: cutId }));
             if (!r.ok) return showToast(r.msg || 'Error al obtener detalle del corte.', 'error');
             const d = r.data || {};
             const cut = d.cut || {};
-            const lh  = d.letterhead || {};
             const filas = d.rows || [];
-            const byTech = d.by_tech || [];
-            const grand = Number(d.grand_total || 0);
+            if (!filas.length) return showToast('Este corte no tiene traslados.', 'error');
 
-            /* 3 · Construir PDF */
-            const doc = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-            const W = 210, ML = 14, MR = 14, TW = W - ML - MR;
-            let y = 14;
-
-            // --- Logo (si existe y es URL válida, intenta cargar como Data URL) ---
-            if (lh.logo_url) {
-                try {
-                    const img = await fetchImgBase64(lh.logo_url);
-                    if (img) { doc.addImage(img.data, img.ext, ML, y, 28, 14); }
-                } catch (_) { /* logo opcional, continúa sin él */ }
-            }
-
-            // --- Membrete ---
-            const hx = lh.logo_url ? ML + 32 : ML;
-            doc.setFont('helvetica', 'bold').setFontSize(13).setTextColor(15, 23, 42);
-            doc.text(lh.company_name || 'Empresa', hx, y + 5);
-            doc.setFont('helvetica', 'normal').setFontSize(8).setTextColor(71, 85, 105);
-            if (lh.nit) doc.text('NIT: ' + lh.nit, hx, y + 11);
-
-            // --- Título del documento ---
-            doc.setFont('helvetica', 'bold').setFontSize(11).setTextColor(15, 23, 42);
-            doc.text('LIQUIDACIÓN DE TRANSPORTES', W / 2, y + 5, { align: 'center' });
-            doc.setFont('helvetica', 'normal').setFontSize(8).setTextColor(71, 85, 105);
-            doc.text('Periodo: ' + dmy(cut.period_start) + ' al ' + dmy(cut.period_end), W / 2, y + 11, { align: 'center' });
-            doc.text('Estado: ' + (cut.status || '—') + '   |   Corte ID: ' + String(cut.id || '').slice(0, 8) + '…', W / 2, y + 16, { align: 'center' });
-            if (cut.note) doc.text('Nota: ' + cut.note, W / 2, y + 21, { align: 'center' });
-
-            y += 28;
-            doc.setDrawColor(203, 213, 225).setLineWidth(0.3).line(ML, y, W - MR, y);
-            y += 5;
-
-            /* 4 · Tabla de traslados */
-            const cols = [
-                { h: 'Fecha',          w: 18, key: r => dmy(r.work_date),                                      align: 'left'  },
-                { h: 'Técnico',        w: 36, key: r => (r.employee_name || '—'),                              align: 'left'  },
-                { h: 'Origen → Destino', w: 64, key: r => (r.from_client_name || '—') + ' → ' + (r.to_client_name || '—'), align: 'left' },
-                { h: 'Valor',          w: 24, key: r => money(r.amount),                                       align: 'right' },
-                { h: 'GPS',            w: 10, key: r => r.source === 'gps' ? 'Sí' : 'No',                     align: 'center'},
-            ];
-            const colX = (() => { let x = ML; return cols.map(c => { const cx = x; x += c.w; return cx; }); })();
-
-            // Cabecera de tabla
-            doc.setFillColor(241, 245, 249).rect(ML, y, TW, 7, 'F');
-            doc.setFont('helvetica', 'bold').setFontSize(7).setTextColor(71, 85, 105);
-            cols.forEach((c, i) => {
-                const tx = c.align === 'right' ? colX[i] + c.w - 1 : c.align === 'center' ? colX[i] + c.w / 2 : colX[i] + 1;
-                doc.text(c.h, tx, y + 4.5, { align: c.align === 'center' ? 'center' : c.align });
+            /* Una legalización por técnico */
+            const groups = new Map();
+            filas.forEach(f => {
+                const key = String(f.employee_id || f.employee_name || '—');
+                if (!groups.has(key)) groups.set(key, { name: f.employee_name || '—', role: f.employee_role || '', rows: [] });
+                groups.get(key).rows.push(f);
             });
-            y += 7;
+            const techs = [...groups.values()].sort((x, y2) => x.name.localeCompare(y2.name, 'es'));
 
-            // Filas
-            doc.setFont('helvetica', 'normal').setFontSize(7).setTextColor(15, 23, 42);
-            filas.forEach((row, idx) => {
-                if (y > 262) { doc.addPage(); y = 14; } // nueva página si se llena
-                if (idx % 2 === 0) { doc.setFillColor(248, 250, 252).rect(ML, y, TW, 7, 'F'); }
-                cols.forEach((c, i) => {
-                    const val = c.key(row);
-                    const tx = c.align === 'right' ? colX[i] + c.w - 1 : c.align === 'center' ? colX[i] + c.w / 2 : colX[i] + 1;
-                    // truncar texto largo
-                    const maxW = c.w - 2;
-                    const txt = doc.getStringUnitWidth(val) * 7 / doc.internal.scaleFactor > maxW
-                        ? doc.splitTextToSize(val, maxW)[0] + '…'
-                        : val;
-                    doc.text(txt, tx, y + 4.5, { align: c.align === 'center' ? 'center' : c.align });
-                });
-                y += 7;
-            });
+            const doc = new JsPDF('portrait', 'mm', 'letter');
+            const PW = doc.internal.pageSize.getWidth();
+            const PH = doc.internal.pageSize.getHeight();
+            const M = 15, CW = PW - 2 * M;
+            const IMG_H = CW * 93 / 1241;
+            const HEAD_Y = 6, FOOT_Y = PH - 6 - IMG_H;
+            const TOP = HEAD_Y + IMG_H + 8, BOTTOM = FOOT_Y - 8;
+            const NAVY = [27, 54, 93];
+            const cutShort = String(cut.id || '').slice(0, 8).toUpperCase();
+            let y = TOP;
+            let techFirstPage = 1;
+            const pageRanges = [];
 
-            y += 4;
-            doc.setDrawColor(203, 213, 225).line(ML, y, W - MR, y);
-            y += 6;
-
-            /* 5 · Totales por técnico */
-            if (byTech.length) {
-                doc.setFont('helvetica', 'bold').setFontSize(8).setTextColor(15, 23, 42);
-                doc.text('Resumen por técnico', ML, y); y += 5;
-                doc.setFillColor(241, 245, 249).rect(ML, y, TW, 6, 'F');
-                doc.setFont('helvetica', 'bold').setFontSize(7).setTextColor(71, 85, 105);
-                doc.text('Técnico', ML + 1, y + 4); doc.text('Traslados', ML + 100, y + 4, { align: 'right' }); doc.text('Total', W - MR - 1, y + 4, { align: 'right' });
-                y += 6;
-                doc.setFont('helvetica', 'normal').setFontSize(7).setTextColor(15, 23, 42);
-                byTech.forEach((t2, idx) => {
-                    if (y > 268) { doc.addPage(); y = 14; }
-                    if (idx % 2 === 0) { doc.setFillColor(248, 250, 252).rect(ML, y, TW, 6, 'F'); }
-                    doc.text(t2.employee_name || '—', ML + 1, y + 4);
-                    doc.text(String(t2.n), ML + 100, y + 4, { align: 'right' });
-                    doc.text(money(t2.total), W - MR - 1, y + 4, { align: 'right' });
+            const decorate = () => {
+                doc.addImage(letterhead.header, 'JPEG', M, HEAD_Y, CW, IMG_H);
+                doc.addImage(letterhead.footer, 'JPEG', M, FOOT_Y, CW, IMG_H);
+            };
+            const newPage = () => { doc.addPage(); decorate(); y = TOP; };
+            const ensure = h => { if (y + h > BOTTOM) { newPage(); return true; } return false; };
+            const sectionTitle = text => {
+                ensure(16);
+                doc.setFillColor(...NAVY); doc.rect(M, y, CW, 6.4, 'F');
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(255, 255, 255);
+                doc.text(text.toUpperCase(), M + 3, y + 4.4);
+                y += 6.4;
+            };
+            const drawTable = (cols, rowsData) => {
+                const header = () => {
+                    doc.setFillColor(226, 232, 240); doc.rect(M, y, CW, 6, 'F');
+                    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(15, 23, 42);
+                    let x = M;
+                    cols.forEach(c => {
+                        if (c.right) doc.text(c.h, x + c.w - 2, y + 4, { align: 'right' }); else doc.text(c.h, x + 2, y + 4);
+                        x += c.w;
+                    });
                     y += 6;
+                };
+                header();
+                rowsData.forEach((row, i) => {
+                    const wrapped = row.map((cell, ci) => doc.splitTextToSize(String(cell), cols[ci].w - 4));
+                    const rowH = Math.max(...wrapped.map(l => l.length), 1) * 3.5 + 3;
+                    if (y + rowH > BOTTOM) { newPage(); header(); }
+                    if (i % 2 === 1) { doc.setFillColor(244, 247, 251); doc.rect(M, y, CW, rowH, 'F'); }
+                    let x = M;
+                    wrapped.forEach((lines, ci) => {
+                        const last = ci === cols.length - 1;
+                        doc.setFont('helvetica', last ? 'bold' : 'normal'); doc.setFontSize(7.5); doc.setTextColor(30, 41, 59);
+                        if (cols[ci].right) doc.text(lines, x + cols[ci].w - 2, y + 4, { align: 'right' }); else doc.text(lines, x + 2, y + 4);
+                        x += cols[ci].w;
+                    });
+                    doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.2); doc.line(M, y + rowH, M + CW, y + rowH);
+                    y += rowH;
                 });
+            };
+            const totalRow = (label2, value) => {
+                ensure(9);
+                doc.setFillColor(...NAVY); doc.rect(M, y, CW, 7, 'F');
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(255, 255, 255);
+                doc.text(label2, M + 3, y + 4.8);
+                doc.text(value, M + CW - 3, y + 4.8, { align: 'right' });
+                y += 7;
+            };
+            const moneyPdf = n => '$ ' + Math.round(Number(n) || 0).toLocaleString('es-CO');
+
+            techs.forEach((tech, ti) => {
+                if (ti === 0) decorate(); else newPage();
+                techFirstPage = doc.getNumberOfPages();
+                const total = tech.rows.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+                const docNo = 'LT-' + cutShort + '-' + String(ti + 1).padStart(2, '0');
+
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(15, 23, 42);
+                doc.text('LEGALIZACIÓN DE TRANSPORTES', PW / 2, y + 5, { align: 'center' });
+                doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(100, 116, 139);
+                doc.text('Documento N.º ' + docNo, PW / 2, y + 10.5, { align: 'center' });
+                y += 16;
+
+                const info = [
+                    ['Técnico', tech.name],
+                    ['Cargo', tech.role || 'Sin registrar'],
+                    ['Periodo del corte', dmy(cut.period_start) + ' al ' + dmy(cut.period_end)],
+                    ['Estado del corte', cut.status || '—'],
+                    ['Traslados', String(tech.rows.length)],
+                    ['Total a legalizar', moneyPdf(total)]
+                ];
+                const colW = CW / 2;
+                for (let i = 0; i < info.length; i += 2) {
+                    const cells = [info[i], info[i + 1]];
+                    const lines = cells.map(c => doc.splitTextToSize(String(c[1]), colW - 8));
+                    const h = Math.max(...lines.map(l => l.length)) * 4 + 8;
+                    ensure(h + 2);
+                    cells.forEach((c, k) => {
+                        const x = M + k * colW;
+                        doc.setDrawColor(203, 213, 225); doc.setLineWidth(0.25); doc.rect(x, y, colW, h);
+                        doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(100, 116, 139);
+                        doc.text(c[0].toUpperCase(), x + 3, y + 4);
+                        doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(15, 23, 42);
+                        doc.text(lines[k], x + 3, y + 8.5);
+                    });
+                    y += h;
+                }
+                y += 6;
+
+                sectionTitle('Detalle de traslados');
+                const cols = [{ h: 'Fecha', w: 20 }, { h: 'Origen → Destino', w: 62 }, { h: 'Motivo', w: 52 }, { h: 'Origen del dato', w: 20 }, { h: 'Valor', w: CW - 154, right: true }];
+                drawTable(cols, tech.rows.map(x => [
+                    dmy(x.work_date),
+                    (x.from_client_name || '—') + ' → ' + (x.to_client_name || '—'),
+                    x.reason || '—',
+                    x.source === 'gps' ? 'GPS' : 'Manual',
+                    moneyPdf(x.amount)
+                ]));
+                y += 5;
+                totalRow('TOTAL A LEGALIZAR (' + tech.rows.length + ' traslados)', moneyPdf(total));
+                y += 5;
+
+                sectionTitle('Resumen');
+                drawTable([{ h: 'Concepto', w: CW - 50 }, { h: 'Valor', w: 50, right: true }], [
+                    ['Traslados aprobados en el corte', String(tech.rows.length)],
+                    ['Valor total transportes', moneyPdf(total)]
+                ]);
                 y += 4;
-            }
 
-            /* 6 · Gran total */
-            doc.setFillColor(15, 23, 42).rect(ML, y, TW, 9, 'F');
-            doc.setFont('helvetica', 'bold').setFontSize(9).setTextColor(255, 255, 255);
-            doc.text('GRAN TOTAL', ML + 2, y + 6);
-            doc.text(money(grand), W - MR - 1, y + 6, { align: 'right' });
-            y += 14;
+                ensure(38);
+                y += 15;
+                doc.setDrawColor(100, 116, 139); doc.setLineWidth(0.3);
+                const sigGap = 7, sigW = (CW - sigGap * 2) / 3;
+                [['Quién legaliza', tech.name], ['Quién supervisa', ''], ['Quién recibe', '']].forEach(([role, person], k) => {
+                    const x = M + k * (sigW + sigGap);
+                    doc.line(x, y, x + sigW, y);
+                    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(15, 23, 42);
+                    const nameLines = doc.splitTextToSize(String(person || ''), sigW - 2).slice(0, 2);
+                    if (nameLines.length) doc.text(nameLines, x + sigW / 2, y + 4.2, { align: 'center' });
+                    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(100, 116, 139);
+                    doc.text(role + ' · Firma', x + sigW / 2, y + 12.5, { align: 'center' });
+                });
+                pageRanges.push([techFirstPage, doc.getNumberOfPages()]);
+            });
 
-            /* 7 · Pie */
-            doc.setFont('helvetica', 'normal').setFontSize(7).setTextColor(148, 163, 184);
-            doc.text('Generado el ' + new Date().toLocaleString('es-CO') + '   ·   ' + (lh.company_name || ''), ML, y);
+            /* Numeración por legalización (cada técnico cuenta sus propias páginas) */
+            pageRanges.forEach(([from, to]) => {
+                for (let p = from; p <= to; p++) {
+                    doc.setPage(p);
+                    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(100, 116, 139);
+                    doc.text('Página ' + (p - from + 1) + ' de ' + (to - from + 1), PW - M, FOOT_Y - 2, { align: 'right' });
+                }
+            });
 
-            /* 8 · Descargar */
-            const fname = 'liquidacion_transportes_' + String(cut.period_start || '').replace(/-/g, '') + '_' + String(cut.period_end || '').replace(/-/g, '') + '.pdf';
+            const fname = 'Legalizacion_Transportes_' + String(cut.period_start || '').replace(/-/g, '') + '_' + String(cut.period_end || '').replace(/-/g, '') + '.pdf';
             doc.save(fname);
-            showToast('PDF descargado: ' + fname);
+            showToast('PDF descargado: ' + fname + ' (' + techs.length + ' legalización(es))');
         } catch (e) {
             showToast('Error al generar PDF: ' + (e.message || e), 'error');
         } finally { busy = false; }
