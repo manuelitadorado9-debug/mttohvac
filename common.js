@@ -553,9 +553,11 @@
             !global.confirm('Modificaste campos hace poco. Si no los guardaste, se perderán al recargar la página.\n\n¿Actualizar de todos modos?')) { say('Actualización en pausa. Guarda tus cambios y pulsa Actualizar.'); return; }
         say('Instalando la actualización…');
         try { const reg = HVAC.pwa._registration || (navigator.serviceWorker && await navigator.serviceWorker.getRegistration()); if (reg && reg.waiting) reg.waiting.postMessage('skip-waiting'); } catch (_) {}
-        const u = new URL(location.href);
-        u.searchParams.set('_hvac_update', (HVAC.pwa._remoteVersion && (HVAC.pwa._remoteVersion.build || HVAC.pwa._remoteVersion.version)) || String(Date.now()));
-        location.replace(u.toString());
+        try {
+          const u = new URL(location.href);
+          u.searchParams.set('_hvac_update', (HVAC.pwa._remoteVersion && (HVAC.pwa._remoteVersion.build || HVAC.pwa._remoteVersion.version)) || String(Date.now()));
+          location.replace(u.toString());
+        } catch (_) { location.reload(); }
       } catch (e) {
         say((e && e.message ? e.message : 'No se pudo sincronizar.') + ' Tus datos locales se conservan.');
       } finally { if (go) go.disabled = false; }
@@ -691,25 +693,21 @@
     async updateNow() {
       const status = document.getElementById('hvac-update-status');
       const reloadButton = document.getElementById('hvac-update-reload');
-      if (!HVAC.net.isOnline()) {
-        if (status) status.textContent = 'Necesitas conexión a internet para descargar la nueva versión. Tus datos locales permanecen guardados.';
-        return;
-      }
-      const pending = await HVAC.pwa.pendingSnapshot();
-      if (pending.total > 0) {
-        if (status) status.textContent = 'No se puede actualizar todavía: quedan ' + pending.total + ' elemento(s) pendientes de sincronizar.';
-        if (reloadButton) reloadButton.disabled = true;
-        return;
-      }
       if (status) status.textContent = 'Instalando la actualización…';
       if (reloadButton) reloadButton.disabled = true;
+      // Intentar skipWaiting por si aún hay un SW en espera, pero sin bloquear si falla.
       try {
         const reg = HVAC.pwa._registration || (navigator.serviceWorker && await navigator.serviceWorker.getRegistration());
         if (reg && reg.waiting) reg.waiting.postMessage('skip-waiting');
       } catch (_) {}
-      const u = new URL(location.href);
-      u.searchParams.set('_hvac_update', (HVAC.pwa._remoteVersion && HVAC.pwa._remoteVersion.version) || 'latest');
-      location.replace(u.toString());
+      // Siempre recargar: el SW ya tiene la caché nueva y location.replace fuerza la carga limpia.
+      try {
+        const u = new URL(location.href);
+        u.searchParams.set('_hvac_update', (HVAC.pwa._remoteVersion && HVAC.pwa._remoteVersion.version) || String(Date.now()));
+        location.replace(u.toString());
+      } catch (_) {
+        location.reload();
+      }
     },
 
     renderUpdateUi() {
@@ -730,15 +728,16 @@
         const reloadButton = document.getElementById('hvac-update-reload');
         const pending = await HVAC.pwa.pendingSnapshot();
         if (!status || !reloadButton) return;
-        if (pending.total === 0 && HVAC.net.isOnline()) {
+        const realPending = pending.cambios + pending.auditoria + pending.marcacionesLegacy + pending.colaIndexedDB;
+        if (realPending === 0) {
           status.textContent = 'No hay operaciones pendientes. Puedes instalar la nueva versión sin perder información.';
           reloadButton.disabled = false;
-        } else if (pending.total > 0) {
-          status.textContent = 'Antes de actualizar debemos sincronizar ' + pending.total + ' elemento(s) pendiente(s).';
-          reloadButton.disabled = true;
-        } else {
+        } else if (!HVAC.net.isOnline()) {
           status.textContent = 'Conéctate a internet para descargar la versión nueva. La información local seguirá guardada.';
-          reloadButton.disabled = true;
+          reloadButton.disabled = false; // permitir recargar igual: el SW ya tiene la caché nueva
+        } else {
+          status.textContent = 'Hay ' + realPending + ' elemento(s) sin sincronizar. Sincroniza primero para no perder datos, o pulsa Actualizar si ya lo hiciste.';
+          reloadButton.disabled = false; // nunca bloquear el botón; el usuario decide
         }
       };
       if (document.readyState === 'loading') addEventListener('DOMContentLoaded', run, { once: true });
