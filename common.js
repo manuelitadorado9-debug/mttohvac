@@ -546,9 +546,10 @@
       if (go) go.disabled = true;
       try {
         say('Sincronizando información pendiente…');
-        await HVAC.pwa.flushPending();
-        const pending = await HVAC.pwa.pendingSnapshot();
-        if (pending.total > 0) { say('Aún hay ' + pending.total + ' elemento(s) por sincronizar. Se conservan; reintenta en unos segundos.'); return; }
+        // Se intenta sincronizar, pero con tope de tiempo y sin que un fallo detenga la actualización.
+        try { await Promise.race([HVAC.pwa.flushPending(), new Promise(r => setTimeout(r, 8000))]); } catch (_) {}
+        // Lo pendiente vive en localStorage/IndexedDB: sobrevive a la recarga y se reintenta solo al abrir la versión nueva.
+        // Por eso nunca se bloquea la actualización por elementos que no lograron subir.
         if (Date.now() - HVAC.pwa._dirty < 15 * 60 * 1000 &&
             !global.confirm('Modificaste campos hace poco. Si no los guardaste, se perderán al recargar la página.\n\n¿Actualizar de todos modos?')) { say('Actualización en pausa. Guarda tus cambios y pulsa Actualizar.'); return; }
         say('Instalando la actualización…');
@@ -680,10 +681,12 @@
           status.textContent = 'Sincronización confirmada. No quedan elementos pendientes. Ya puedes instalar la nueva versión.';
           reloadButton.disabled = false;
         } else {
-          status.textContent = 'Aún quedan ' + pending.total + ' elemento(s) sin confirmar: ' + summary + '. Se conservarán en este dispositivo; revisa la conexión y vuelve a intentar.';
+          status.textContent = 'Quedan ' + pending.total + ' elemento(s) sin confirmar: ' + summary + '. Se conservan en este dispositivo y se reintentan solos al abrir la versión nueva. Puedes actualizar.';
+          reloadButton.disabled = false;
         }
       } catch (e) {
-        status.textContent = (e && e.message ? e.message : 'No se pudo completar la sincronización.') + ' Tus datos locales se conservan.';
+        status.textContent = (e && e.message ? e.message : 'No se pudo completar la sincronización.') + ' Tus datos locales se conservan; puedes actualizar igual.';
+        reloadButton.disabled = false;
       } finally {
         syncButton.disabled = false;
         HVAC.pwa._syncing = false;
