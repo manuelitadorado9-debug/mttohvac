@@ -707,9 +707,9 @@
                     <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Estado</label>
                         <select id="tr-status" class="input-box font-bold text-xs w-36" onchange="trLoad()"><option value="Pendiente" selected>Pendientes</option><option value="Aprobado">Aprobados</option><option value="Rechazado">Rechazados</option><option value="">Todos</option></select></div>
 
-                    <button type="button" class="mx-btn" id="tr-detect-btn" onclick="trDetect()"><i class="fa-solid fa-location-crosshairs"></i> Detectar por GPS</button>
-                    <button type="button" class="mx-btn" onclick="trOpenCuts()"><i class="fa-solid fa-scissors"></i> Cortes</button>
-                    <button type="button" class="mx-btn mx-btn-pri" onclick="trOpenNew()"><i class="fa-solid fa-plus"></i> Registro manual</button>
+                    <button type="button" id="tr-detect-btn" onclick="trDetect()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-2 transition shadow-sm"><i class="fa-solid fa-location-crosshairs"></i> Detectar por GPS</button>
+                    <button type="button" onclick="trOpenCuts()" class="bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-2 transition shadow-sm"><i class="fa-solid fa-scissors"></i> Cortes</button>
+                    <button type="button" onclick="trOpenNew()" class="btn-teal text-xs py-2.5"><i class="fa-solid fa-plus"></i> Registro manual</button>
                 </div>
             </div>
             <div id="tr-kpis" class="tr-kpis"></div>
@@ -727,8 +727,8 @@
                     <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Hasta</label><input type="date" id="ot-to" class="input-box text-xs" onchange="otLoad()"></div>
                     <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Estado</label>
                         <select id="ot-status" class="input-box font-bold text-xs w-36" onchange="otLoad()"><option value="Pendiente" selected>Pendientes</option><option value="Aprobado">Aprobadas</option><option value="Rechazado">Rechazadas</option><option value="">Todas</option></select></div>
-                    <button type="button" class="mx-btn" id="ot-detect-btn" onclick="otDetect()"><i class="fa-solid fa-wand-magic-sparkles"></i> Detectar horas extras</button>
-                    <button type="button" class="mx-btn" onclick="otOpenCuts()"><i class="fa-solid fa-scissors"></i> Cortes</button>
+                    <button type="button" id="ot-detect-btn" onclick="otDetect()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-2 transition shadow-sm"><i class="fa-solid fa-wand-magic-sparkles"></i> Detectar horas extras</button>
+                    <button type="button" onclick="otOpenCuts()" class="bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-2 transition shadow-sm"><i class="fa-solid fa-scissors"></i> Cortes</button>
                 </div>
             </div>
             <div id="ot-kpis" class="tr-kpis"></div>
