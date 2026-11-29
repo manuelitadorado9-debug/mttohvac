@@ -906,6 +906,24 @@
                             <h3><i class="fa-solid fa-shield-halved text-rose-600"></i> Política de facturación</h3>
                             <label class="set-row"><span><b>Permitir facturar con gastos en $0</b><small>Activado: pide confirmación. Desactivado: bloquea hasta ingresar gastos.</small></span><input type="checkbox" id="setting-allow-zero-expenses" onchange="saveAppFeatureSettings()" class="set-check set-check-rose"></label>
                         </div>
+                        <div class="set-card">
+                            <h3><i class="fa-solid fa-envelope text-teal-600"></i> Envío de informes por correo</h3>
+                            <p class="set-sub">Envía el PDF del informe al correo del cliente (el que está en su ficha). Aplica a todos los administradores.</p>
+                            <label class="set-row"><span><b>Modo de envío</b><small>Manual: aparece el botón «Enviar por correo» en cada orden terminada. Automático: se envía solo al generar el informe PDF (una vez por orden y tipo).</small></span>
+                                <select id="setting-email-mode" onchange="saveAppFeatureSettings()" class="input-box text-xs" style="width:auto;min-width:150px">
+                                    <option value="off">Desactivado</option>
+                                    <option value="manual">Manual</option>
+                                    <option value="auto">Automático</option>
+                                </select>
+                            </label>
+                            <div style="margin-top:10px">
+                                <label class="text-xs font-bold">Asunto del correo</label>
+                                <input id="setting-email-subject" type="text" maxlength="150" class="input-box text-xs w-full" style="margin:4px 0 8px">
+                                <label class="text-xs font-bold">Texto del correo</label>
+                                <textarea id="setting-email-body" rows="7" maxlength="2000" class="input-box text-xs w-full" style="margin:4px 0 6px"></textarea>
+                                <p class="text-[11px] text-slate-500">Puedes usar: {cliente} {orden} {tipo} {fecha} {tecnico}. El PDF va adjunto automáticamente. Pulsa «Guardar para todos» al terminar de editar.</p>
+                            </div>
+                        </div>
                         <div class="set-foot">
                             <div>
                                 <p id="app-settings-permission-note" class="text-[11px] text-slate-500">Solo el administrador principal puede cambiar estas preferencias.</p>
@@ -2001,7 +2019,7 @@
         </div>
     </div>
 
-    <script src="js/admin/app.js?v=f5"></script>
+    <script src="js/admin/app.js?v=f6"></script>
     <!-- Capa de interfaz (solo presentación): no altera la lógica ni los datos de la aplicación -->
     <script src="js/admin/nav-tabs.js?v=f0"></script>
 
@@ -2254,7 +2272,8 @@
 
 <script src="js/admin/new-routine.js?v=f0"></script>
 
-<script id="report-module" src="js/admin/report.js?v=f7"></script>
+<script id="report-module" src="js/admin/report.js?v=f8"></script>
+<script id="email-report-module" src="js/admin/email-report.js?v=1"></script>
 
 <!-- Informes PDF integrados en las acciones normales de cada orden -->
 <script src="js/admin/report-trigger.js?v=f2"></script>
