@@ -1,6 +1,6 @@
 /* Service Worker · Smart Maintenance HVAC.
    Nueva versión de caché: incrementar CACHE_VERSION en cada despliegue con cambios del shell. */
-const CACHE_VERSION = 'hvac-v23-root-pdf-download-lifecycle-20261127';
+const CACHE_VERSION = 'hvac-v24-root-pdf-download-lifecycle-20261129';
 const SHELL = [
   './tecnico.html',
   './common.js',
