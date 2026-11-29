@@ -9558,7 +9558,7 @@ async function authPedirNuevaClave() {
                     <td>
                         <div style="min-width:140px;width:160px" title="${esc(progressTitle)}">
                             <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px">
-                                <div style="flex:1;background:#e2e8f0;border-radius:9999px;height:8px;overflow:hidden;min-width:80px">
+                                <div style="flex:1;background:rgba(255,255,255,0.1);border-radius:9999px;height:8px;overflow:hidden;min-width:80px">
                                     <div style="background:#14b8a6;height:8px;border-radius:9999px;width:${progressWidth}%;transition:width .3s"></div>
                                 </div>
                                 <span style="font-size:11px;font-weight:700;color:#475569;white-space:nowrap">${percentLabel}</span>
