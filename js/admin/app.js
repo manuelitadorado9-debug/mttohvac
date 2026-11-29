@@ -9556,14 +9556,14 @@ async function authPedirNuevaClave() {
                     <td class="font-medium text-slate-600">${esc(o.technician || 'Sin asignar')}</td>
                     <td class="font-medium">${esc(o.date || '-')}</td>
                     <td>
-                        <div class="w-44 space-y-1" title="${esc(progressTitle)}">
-                            <div class="flex items-center gap-2">
-                                <div class="flex-1 bg-slate-200 rounded-full h-2 overflow-hidden">
-                                    <div class="bg-teal-500 h-2 rounded-full transition-all duration-300" style="width: ${progressWidth}%;"></div>
+                        <div style="min-width:140px;width:160px" title="${esc(progressTitle)}">
+                            <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px">
+                                <div style="flex:1;background:#e2e8f0;border-radius:9999px;height:8px;overflow:hidden;min-width:80px">
+                                    <div style="background:#14b8a6;height:8px;border-radius:9999px;width:${progressWidth}%;transition:width .3s"></div>
                                 </div>
-                                <span class="text-[11px] font-bold text-slate-600 w-9 text-right">${percentLabel}</span>
+                                <span style="font-size:11px;font-weight:700;color:#475569;white-space:nowrap">${percentLabel}</span>
                             </div>
-                            <div class="text-[10px] text-slate-500">${doneLabel}/${esc(totalLabel)} equipos completos</div>
+                            <div style="font-size:10px;color:#94a3b8">${doneLabel}/${esc(totalLabel)} equipos completos</div>
                         </div>
                     </td>
                     <td>${statusBadge}</td>
