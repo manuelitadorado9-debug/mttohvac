@@ -173,4 +173,34 @@
   setTimeout(() => refreshMode(true), 4000);
   setTimeout(() => refreshMode(true), 15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshMode(false); });
+
+  // Botón "Enviar por correo" dentro de la ventana "Revisar" (donde está el botón Informe General).
+  function syncHubButton() {
+    const anchor = document.getElementById('btn-hub-pdf-action');
+    if (!anchor) return;
+    let b = document.getElementById('btn-hub-email');
+    if (!b) {
+      b = document.createElement('button');
+      b.id = 'btn-hub-email';
+      b.type = 'button';
+      b.className = 'bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl flex items-center gap-2 shadow-sm transition';
+      b.innerHTML = '<i class="fa-solid fa-envelope"></i> <span>Enviar por correo</span>';
+      b.onclick = () => {
+        const id = (typeof currentExecOrderId !== 'undefined') ? currentExecOrderId : null;
+        const o = findOrder(id);
+        if (!o) return toast('Abre primero una orden.', 'error');
+        window.hvacEmailOrderReport(id, window.hvacOrderReportType(o));
+      };
+      anchor.insertAdjacentElement('afterend', b);
+    }
+    b.style.display = mode() === 'off' ? 'none' : '';
+  }
+  function watchHub() {
+    syncHubButton();
+    const modal = document.getElementById('order-hub-modal-backdrop');
+    if (modal && window.MutationObserver) new MutationObserver(syncHubButton).observe(modal, { attributes: true, attributeFilter: ['class'] });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchHub); else watchHub();
+  setTimeout(syncHubButton, 5000);
+  setTimeout(syncHubButton, 16000);
 })();
