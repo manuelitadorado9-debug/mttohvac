@@ -15,7 +15,12 @@
   const cfg = () => { try { return typeof hvacReadAppFeatureSettings === 'function' ? hvacReadAppFeatureSettings() : {}; } catch (_) { return {}; } };
   const mode = () => { const m = cfg().emailMode; return m === 'auto' || m === 'manual' ? m : 'off'; };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const isFinished = o => !!o && FINISHED.includes(String(o.status || '').toUpperCase());
+  // "Terminada" según la misma regla que muestra la app en la columna Estado (con respaldo al estado guardado).
+  const isFinished = o => {
+    if (!o) return false;
+    try { if (typeof hvacOrderState === 'function' && FINISHED.includes(hvacOrderState(o))) return true; } catch (_) {}
+    return FINISHED.includes(String(o.status || '').toUpperCase());
+  };
   const findOrder = id => { const l = (typeof workOrders !== 'undefined' && Array.isArray(workOrders)) ? workOrders : []; return l.find(o => String(o.id) === String(id)); };
 
   function clientOf(order) {
@@ -91,6 +96,7 @@
       ov.innerHTML = '<div style="background:#fff;color:#1a2433;border-radius:16px;max-width:440px;width:100%;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.3)">'
         + '<h3 style="font-weight:800;font-size:16px;margin:0 0 4px"><i class="fa-solid fa-envelope"></i> Enviar informe por correo</h3>'
         + '<p style="font-size:12px;color:#64748b;margin:0 0 12px">Orden <b>' + esc(order.id) + '</b> · ' + esc(TYPE_LABEL[typeKey] || typeKey) + ' · ' + esc(clientName(order)) + '</p>'
+        + (isFinished(order) ? '' : '<p style="font-size:12px;background:#fef3c7;color:#92400e;border-radius:8px;padding:8px;margin:0 0 10px">Esta orden aún no figura como terminada.</p>')
         + (prev ? '<p style="font-size:12px;background:#fef3c7;color:#92400e;border-radius:8px;padding:8px;margin:0 0 10px">Ya se envió el ' + esc(new Date(prev.at).toLocaleString('es-CO')) + ' a ' + esc(prev.to) + '.</p>' : '')
         + '<label style="font-size:12px;font-weight:700">Enviar a (separa varios con coma, máx. 5)</label>'
         + '<input id="hvac-mail-to" type="text" autocomplete="off" style="width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:9px 10px;font-size:14px;margin:4px 0 6px" value="' + esc(initial.join(', ')) + '" placeholder="cliente@empresa.com">'
@@ -113,7 +119,7 @@
 
   // Botón "Enviar por correo" (manual) — se inserta en la fila de cada orden terminada
   window.hvacEmailButtonHtml = function (order, safeId) {
-    if (mode() === 'off' || !isFinished(order)) return '';
+    if (mode() === 'off') return '';
     return '<button onclick="hvacEmailOrderReport(\'' + safeId + '\', document.getElementById(\'hvac-report-type-' + safeId + '\').value)" class="text-xs py-1.5 px-3 rounded-lg font-bold bg-teal-600 hover:bg-teal-700 text-white" title="Generar el informe y enviarlo por correo al cliente"><i class="fa-solid fa-envelope"></i> Enviar por correo</button>';
   };
 
@@ -153,4 +159,18 @@
       toast('El informe se generó, pero no se pudo enviar el correo: ' + (e && e.message ? e.message : e), 'error');
     }
   };
+
+  // El teléfono puede no haber descargado todavía la preferencia global: se consulta al abrir la app y al volver a ella.
+  let lastRefresh = 0;
+  async function refreshMode(force) {
+    const now = Date.now();
+    if (!force && now - lastRefresh < 60000) return;
+    lastRefresh = now;
+    const before = mode();
+    try { if (typeof hvacRefreshSharedAppSettings === 'function') await hvacRefreshSharedAppSettings(); } catch (_) {}
+    if (mode() !== before) { try { if (typeof renderDashOrdersPage === 'function') renderDashOrdersPage(); } catch (_) {} }
+  }
+  setTimeout(() => refreshMode(true), 4000);
+  setTimeout(() => refreshMode(true), 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshMode(false); });
 })();
