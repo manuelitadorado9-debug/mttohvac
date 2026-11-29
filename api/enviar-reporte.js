@@ -10,7 +10,7 @@
      EMAIL_BCC        (opcional)     copia oculta interna (uno o varios, separados por coma)
      EMAIL_TEST_TO    (opcional)     MODO PRUEBA: todos los correos se envían solo a esta dirección
      COMPANY_NAME     (opcional)     nombre al pie del correo
-   Ya existentes en tu proyecto y que también se usan aquí: SUPABASE_URL, SUPABASE_SERVICE_KEY, R2_PUBLIC_BASE. */
+   Opcionales: SUPABASE_URL y SUPABASE_SERVICE_KEY (si no existen se usa la llave pública de la app) y R2_PUBLIC_BASE (solo para informes pesados). */
 
 const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]{2,}$/;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -18,8 +18,9 @@ const list = v => String(v || '').split(/[,;\s]+/).map(s => s.trim()).filter(Boo
 
 // Solo permite el envío a administradores con sesión válida (misma validación que usa Configuración Operativa).
 async function sesionValida(auth) {
-  const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_KEY;
-  if (!url || !key) return { ok: false, status: 500, error: 'Servidor no configurado: faltan SUPABASE_URL / SUPABASE_SERVICE_KEY.' };
+  // Si no existen las variables de Vercel, se usan la dirección y la llave PÚBLICA (anon) del proyecto, las mismas que ya usa la app en el navegador.
+  const url = process.env.SUPABASE_URL || 'https://ahmicbkxpudqafbiuiav.supabase.co';
+  const key = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFobWljYmt4cHVkcWFmYml1aWF2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM3MzAzNjAsImV4cCI6MjEwOTMwNjM2MH0.PkzGSE948meZUTinKaexHqWaTKu1Srh2gm0V7JpwZdc';
   if (!auth || !auth.p_admin_id || !auth.p_hash) return { ok: false, status: 401, error: 'Sesión no válida. Cierra sesión y vuelve a entrar.' };
   try {
     const r = await fetch(`${url}/rest/v1/rpc/ops_config_get`, {
