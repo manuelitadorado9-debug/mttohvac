@@ -3555,6 +3555,7 @@ async function authPedirNuevaClave() {
                                 ${(() => { const rt = billingRoutineType(o); return [['REVISION','Revisión / Diagnóstico'],['PREVENTIVO','Mantenimiento preventivo'],['CORRECTIVO','Mantenimiento correctivo']].map(([v,l]) => `<option value="${v}"${v === rt ? ' selected' : ''}>${l}</option>`).join(''); })()}
                             </select>
                             <button onclick="hvacGenerateOrderReport('${escJs(o.id)}', document.getElementById('hvac-report-type-${escJs(o.id)}').value)" class="text-xs py-1.5 px-3 rounded-lg font-bold bg-indigo-600 hover:bg-indigo-700 text-white" title="Generar informe PDF"><i class="fa-solid fa-file-pdf"></i> Informe PDF</button>
+                            ${typeof window.hvacEmailButtonHtml === 'function' ? window.hvacEmailButtonHtml(o, escJs(o.id)) : ''}
                         </div>
                     </td>
                 </tr>`);
@@ -8790,7 +8791,7 @@ async function authPedirNuevaClave() {
 
         // ================= CONFIGURACIÓN: APARIENCIA Y PREFERENCIAS GLOBALES =================
         function hvacReadAppFeatureSettings() {
-            const defaults = { showManualInvoice: true, showBulkInvoice: true, showFinancialProjection: true, allowZeroExpenses: true };
+            const defaults = { showManualInvoice: true, showBulkInvoice: true, showFinancialProjection: true, allowZeroExpenses: true, emailMode: 'off', emailSubject: 'Informe de {tipo} – Orden {orden}', emailBody: 'Estimado(a) {cliente}:\n\nAdjuntamos el informe de {tipo} correspondiente a la orden {orden}, realizado el {fecha}.\n\nQuedamos atentos a cualquier inquietud.\n\nCordialmente,\nAlejandro Faccini y Compañía S.A.S.' };
             try {
                 const stored = JSON.parse(localStorage.getItem(HVAC_UI_SETTINGS_KEY) || '{}');
                 return { ...defaults, ...(stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {}) };
@@ -8828,6 +8829,9 @@ async function authPedirNuevaClave() {
                 showBulkInvoice: settings.showBulkInvoice !== false,
                 showFinancialProjection: settings.showFinancialProjection !== false,
                 allowZeroExpenses: settings.allowZeroExpenses !== false,
+                emailMode: ['off', 'manual', 'auto'].includes(settings.emailMode) ? settings.emailMode : 'off',
+                emailSubject: String(settings.emailSubject == null ? '' : settings.emailSubject).slice(0, 150),
+                emailBody: String(settings.emailBody == null ? '' : settings.emailBody).slice(0, 2000),
                 updatedAt: Date.now(),
                 updatedBy: String(activeUser || ''),
                 updatedByName: String(user.name || user.username || 'Administrador')
@@ -8901,6 +8905,10 @@ async function authPedirNuevaClave() {
             if (fields[2]) fields[2].checked = !!cfg.showFinancialProjection;
             if (fields[3]) fields[3].checked = !!cfg.allowZeroExpenses;
             const canEdit = hvacIsPrimaryAdmin();
+            const mailMode = document.getElementById('setting-email-mode'), mailSubj = document.getElementById('setting-email-subject'), mailBody = document.getElementById('setting-email-body');
+            if (mailMode) { mailMode.value = cfg.emailMode || 'off'; mailMode.disabled = !canEdit; }
+            if (mailSubj) { mailSubj.value = cfg.emailSubject || ''; mailSubj.disabled = !canEdit; }
+            if (mailBody) { mailBody.value = cfg.emailBody || ''; mailBody.disabled = !canEdit; }
             fields.forEach(field => { if (field) field.disabled = !canEdit; });
             const reset = document.getElementById('setting-reset-access');
             if (reset) reset.disabled = !canEdit;
@@ -8937,7 +8945,10 @@ async function authPedirNuevaClave() {
                     showManualInvoice: !!fields[0]?.checked,
                     showBulkInvoice: !!fields[1]?.checked,
                     showFinancialProjection: !!fields[2]?.checked,
-                    allowZeroExpenses: !!fields[3]?.checked
+                    allowZeroExpenses: !!fields[3]?.checked,
+                    emailMode: document.getElementById('setting-email-mode')?.value || 'off',
+                    emailSubject: document.getElementById('setting-email-subject')?.value || '',
+                    emailBody: document.getElementById('setting-email-body')?.value || ''
                 };
                 const result = await hvacPersistSharedAppSettings(cfg);
                 if (!result.saved) {
@@ -8950,6 +8961,7 @@ async function authPedirNuevaClave() {
             } finally {
                 hvacAppSettingsSaving = false;
                 renderSettingsModule();
+                try { if (typeof renderDashOrdersPage === 'function') renderDashOrdersPage(); } catch (_) {}
             }
         }
 

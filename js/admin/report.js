@@ -1243,7 +1243,7 @@ td,th{padding-top:5px!important;padding-bottom:5px!important}
     const safeInitialOrderId = String(orderId || 'orden').replace(/[^\w-]+/g, '_');
     const initialFileName = `Informe_${initialType}_${safeInitialOrderId}.pdf`;
     // Este bloque se ejecuta sincrónicamente dentro del toque del botón, antes de cualquier await.
-    const downloadTicket = options.autoPrint === false ? null
+    const downloadTicket = (options.autoPrint === false || options.noDownload) ? null
       : (options._downloadTicket || beginPdfDownload(initialFileName));
     let aiPersistenceWarning = '';
     try {
@@ -1347,6 +1347,11 @@ td,th{padding-top:5px!important;padding-bottom:5px!important}
       const safeOrderId = String(order.id || orderId).replace(/[^\w-]+/g, '_');
       const fileName = `Informe_${typeKey}_${safeOrderId}.pdf`;
       const result = await exportFramePdf(frame, fileName, setPdfProgress);
+      if (options.noDownload) {
+        // Uso para enviar por correo: devuelve el PDF sin descargarlo.
+        cleanup();
+        return { orderId: order.id, reportType: typeKey, fileName, pages: result.pages, blob: result.blob };
+      }
       await deliverPdfDownload(downloadTicket, result.blob, fileName);
       cleanup();
       // El navegador confirma que recibió el flujo del archivo, no el estado físico de la carpeta Descargas.
@@ -1357,6 +1362,10 @@ td,th{padding-top:5px!important;padding-bottom:5px!important}
         }
       } else {
         console.info(`[PDF] Descarga iniciada: ${fileName} (${result.pages} páginas).`);
+      }
+      // Envío automático por correo (si está activado en Configuración). No aplica a PDFs parciales.
+      if (typeof window.hvacEmailAfterReport === 'function' && !options.only && !options.onlyCorrective && !options.skipEmail) {
+        window.hvacEmailAfterReport(order, typeKey, result.blob, fileName);
       }
       return { orderId: order.id, reportType: typeKey, fileName, pages: result.pages };
     } catch (error) {
