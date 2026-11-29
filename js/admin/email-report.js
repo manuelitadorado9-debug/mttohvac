@@ -43,8 +43,46 @@
   // Registro local de envíos (evita repetir el automático y avisa en el manual)
   const readLog = () => { try { return JSON.parse(localStorage.getItem(SENT_KEY) || '{}') || {}; } catch (_) { return {}; } };
   const logKey = (order, typeKey) => String(order.id) + '|' + typeKey;
-  const markSent = (order, typeKey, to) => { try { const l = readLog(); l[logKey(order, typeKey)] = { at: Date.now(), to }; localStorage.setItem(SENT_KEY, JSON.stringify(l)); } catch (_) {} };
-  const wasSent = (order, typeKey) => readLog()[logKey(order, typeKey)] || null;
+  const markSent = async (order, typeKey, to) => {
+    // 1. Log local (respaldo inmediato)
+    try { const l = readLog(); l[logKey(order, typeKey)] = { at: Date.now(), to }; localStorage.setItem(SENT_KEY, JSON.stringify(l)); } catch (_) {}
+    // 2. Guardar en el payload de la orden en Supabase para que todos los admins lo vean
+    try {
+      const entry = { at: new Date().toISOString(), to, type: typeKey };
+      // Actualizar la orden en memoria
+      const ord = findOrder(order.id);
+      if (ord) {
+        const prev = (ord.emailLog && typeof ord.emailLog === 'object') ? ord.emailLog : {};
+        ord.emailLog = { ...prev, [typeKey]: entry };
+        if (typeof cloudSaveOrder === 'function') await cloudSaveOrder(ord, { quiet: true });
+      }
+    } catch (_) {}
+  };
+  // Leer el estado: primero del objeto orden (Supabase), luego del log local
+  const wasSent = (order, typeKey) => {
+    if (order && order.emailLog && order.emailLog[typeKey]) return order.emailLog[typeKey];
+    return readLog()[logKey(order, typeKey)] || null;
+  };
+
+  // Chip visual de estado de correo — se inserta en la fila de cada orden
+  window.hvacEmailChipHtml = function (order) {
+    if (typeof mode === 'function' && mode() === 'off') return '';
+    // Buscar cualquier envío registrado (cualquier tipo)
+    const log = (order && order.emailLog && typeof order.emailLog === 'object') ? order.emailLog : {};
+    const localLog = readLog();
+    const types = ['PREVENTIVO', 'CORRECTIVO', 'REVISION'];
+    let entry = null;
+    for (const t of types) {
+      entry = log[t] || localLog[logKey(order, t)] || null;
+      if (entry) break;
+    }
+    if (entry) {
+      const fecha = entry.at ? new Date(entry.at).toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '';
+      const title = 'Correo enviado el ' + fecha + (entry.to ? ' a ' + entry.to : '');
+      return '<span title="' + title + '" style="display:inline-flex;align-items:center;gap:4px;background:#d1fae5;color:#065f46;border-radius:8px;padding:3px 8px;font-size:10px;font-weight:700;white-space:nowrap"><i class="fa-solid fa-circle-check"></i> Enviado ' + fecha + '</span>';
+    }
+    return '<span style="display:inline-flex;align-items:center;gap:4px;background:#f1f5f9;color:#94a3b8;border-radius:8px;padding:3px 8px;font-size:10px;font-weight:600;white-space:nowrap"><i class="fa-regular fa-envelope"></i> Sin enviar</span>';
+  };
 
   const toBase64 = blob => new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -83,7 +121,7 @@
     const j = await r.json().catch(() => ({}));
     if (r.status === 404) throw new Error('No existe /api/enviar-reporte. Sube la carpeta api/ a GitHub y espera el despliegue en Vercel.');
     if (!r.ok || !j.ok) throw new Error(j.error || ('Error ' + r.status));
-    markSent(order, typeKey, recipients.join(', '));
+    await markSent(order, typeKey, recipients.join(', '));
     return j;
   }
 

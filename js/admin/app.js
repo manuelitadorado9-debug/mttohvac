@@ -2120,7 +2120,8 @@ async function authPedirNuevaClave() {
             'signature_name:payload->clientSignature->>name',
             'signature_decision:payload->>signatureDecision',
             'signature_decision_at:payload->>signatureDecisionAt',
-            'progress_snapshot:payload->progressSnapshot'
+            'progress_snapshot:payload->progressSnapshot',
+            'email_log:payload->emailLog'
         ].join(',');
 
         function hvacOrderSummaryFromRow(row) {
@@ -2160,6 +2161,7 @@ async function authPedirNuevaClave() {
                 clientSignature: (row.signature_timestamp || row.signature_name)
                     ? { timestamp: row.signature_timestamp || '', name: row.signature_name || '' } : null,
                 progressSnapshot: (row.progress_snapshot && typeof row.progress_snapshot === 'object') ? row.progress_snapshot : null,
+                emailLog: (row.email_log && typeof row.email_log === 'object') ? row.email_log : null,
                 _hvacSummaryOnly: true
             };
         }
@@ -3556,6 +3558,7 @@ async function authPedirNuevaClave() {
                             </select>
                             <button onclick="hvacGenerateOrderReport('${escJs(o.id)}', document.getElementById('hvac-report-type-${escJs(o.id)}').value)" class="text-xs py-1.5 px-3 rounded-lg font-bold bg-indigo-600 hover:bg-indigo-700 text-white" title="Generar informe PDF"><i class="fa-solid fa-file-pdf"></i> Informe PDF</button>
                             ${typeof window.hvacEmailButtonHtml === 'function' ? window.hvacEmailButtonHtml(o, escJs(o.id)) : ''}
+                            ${typeof window.hvacEmailChipHtml === 'function' ? window.hvacEmailChipHtml(o) : ''}
                         </div>
                     </td>
                 </tr>`);
