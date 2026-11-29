@@ -200,16 +200,19 @@
         const d = r.data || {}; cutDays = d.cut_days || cutDays;
         if (setDates) { const p = suggestPeriod(); q('trcut-from').value = p[0]; q('trcut-to').value = p[1]; }
         const cuts = d.cuts || [];
-        box.innerHTML = cuts.length ? cuts.map(c =>
-            '<div class="oc-row"><div class="l"><b>' + dmy(c.period_start) + ' → ' + dmy(c.period_end) + ' · ' + money(c.total) + '</b>' +
-            '<span>' + c.n + ' traslado(s) · cerrado ' + dmy(c.closed_at) + (c.note ? ' · ' + esc(c.note) : '') + '</span></div>' +
+        box.innerHTML = cuts.length ? cuts.map(c => {
+            const cons = (c.cons_from != null && c.cons_to != null) ? ' · LT-' + String(c.cons_from).padStart(4, '0') + (c.cons_to !== c.cons_from ? ' a LT-' + String(c.cons_to).padStart(4, '0') : '') : '';
+            const lbl = esc(dmy(c.period_start)) + ' – ' + esc(dmy(c.period_end));
+            return '<div class="oc-row tr-cut-row" data-cutid="' + esc(c.id) + '" title="Doble clic para ver el detalle" style="cursor:pointer"><div class="l"><b>' + dmy(c.period_start) + ' → ' + dmy(c.period_end) + ' · ' + money(c.total) + '</b>' +
+            '<span>' + c.n + ' traslado(s)' + (c.techs ? ' · ' + c.techs + ' técnico(s)' : '') + cons + '</span>' +
+            '<span>Cerrado ' + dmy(c.closed_at) + (c.status === 'pagado' && c.paid_at ? ' · Pagado ' + dmy(c.paid_at) : '') + (c.note ? ' · ' + esc(c.note) : '') + '</span></div>' +
             '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
             '<span class="oc-badge ' + (c.status === 'pagado' ? 'ok' : 'sch') + '">' + (c.status === 'pagado' ? 'Pagado' : 'Cerrado') + '</span>' +
-            /* 4A: botón PDF siempre visible en cortes cerrados y pagados */
-            '<button type="button" class="oc-mini tr-pdf-btn" onclick="trCutPDF(\'' + esc(c.id) + '\',\'' + esc(dmy(c.period_start)) + ' – ' + esc(dmy(c.period_end)) + '\')"><i class="fa-solid fa-file-pdf"></i> PDF</button>' +
+            '<button type="button" class="oc-mini" onclick="trCutOpenDetail(\'' + esc(c.id) + '\')"><i class="fa-solid fa-eye"></i> Detalle</button>' +
+            '<button type="button" class="oc-mini tr-pdf-btn" onclick="trCutPDF(\'' + esc(c.id) + '\',\'' + lbl + '\')"><i class="fa-solid fa-file-pdf"></i> PDF</button>' +
             (c.status === 'cerrado' ? '<button type="button" class="oc-mini" onclick="trCutRevert(\'' + esc(c.id) + '\')">Revertir</button>' : '') +
-            '</div></div>'
-        ).join('')
+            '</div></div>';
+        }).join('')
             : '<div class="oc-empty">Aún no hay cortes de transportes.</div>';
         trCutPreview();
     }
@@ -244,6 +247,7 @@
             if (typeof registrarAuditoria === 'function') registrarAuditoria('CREATE', 'operational_cuts', 'Corte transportes ' + f + ' a ' + t + ': ' + d.count + ' traslados');
             showToast('Corte cerrado: ' + d.count + ' traslado(s) por ' + money(d.total) + '.' + (d.pending_left ? ' Quedaron ' + d.pending_left + ' pendiente(s) fuera.' : ''));
             q('trcut-note').value = '';
+            try { if (d.id) await rpc('ops_tr_cut_detail', Object.assign(auth(), { p_cut_id: d.id })); } catch (_) {} // fija los consecutivos desde el cierre
         } finally { busy = false; }
         await trCutsLoad(false); trLoad();
     };
@@ -284,7 +288,46 @@
         });
     }
 
-    window.trCutPDF = async function (cutId, label) {
+    /* ---- Helpers compartidos (PDF y ventana de detalle) ---- */
+    const clean = s => String(s == null ? '' : s).replace(/[\u2013\u2014\u2192]/g, '-').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').replace(/[^\x20-\x7E\u00A0-\u00FF]/g, '').trim();
+    const dmyPdf = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : '-'; };
+    const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const mesesDe = rowsX => {
+        const set = new Map();
+        rowsX.forEach(x => { const m = /^(\d{4})-(\d{2})/.exec(String(x.work_date || '')); if (m) set.set(m[1] + m[2], { y: +m[1], m: +m[2] - 1 }); });
+        const list = [...set.entries()].sort((p, q2) => p[0].localeCompare(q2[0])).map(e => e[1]);
+        if (!list.length) return '-';
+        const years = new Set(list.map(x => x.y));
+        if (years.size === 1) return list.map(x => MESES[x.m]).join('-') + ' ' + list[0].y;
+        return list.map(x => MESES[x.m] + ' ' + x.y).join('-');
+    };
+    const cargoDe = role => {
+        const v = clean(role).toUpperCase();
+        if (!v || v === 'TECH' || v === 'TECNICO' || v === 'TÉCNICO') return 'Técnico';
+        if (v === 'ADMIN') return 'Administrador';
+        return clean(role).charAt(0).toUpperCase() + clean(role).slice(1).toLowerCase();
+    };
+    const docNoDe = n => 'LT-' + String(n || 0).padStart(4, '0');
+    const userName = id => { const u = (typeof systemUsers !== 'undefined' ? systemUsers : []).find(x => String(x.id) === String(id)); return u && u.name ? u.name : (id || '-'); };
+    const dtime = s => { try { return s ? new Date(s).toLocaleString('es-CO') : '-'; } catch (_) { return '-'; } };
+
+    /* Trae el corte y lo agrupa: una legalización por técnico con su consecutivo real */
+    async function trCutFetch(cutId) {
+        const r = await rpc('ops_tr_cut_detail', Object.assign(auth(), { p_cut_id: cutId }));
+        if (!r.ok) return { err: r.msg || 'Error al obtener detalle del corte.' };
+        const d = r.data || {};
+        const consec = new Map((d.legalizations || []).map(l => [String(l.employee_id), Number(l.consecutive)]));
+        const groups = new Map();
+        (d.rows || []).forEach(f => {
+            const key = String(f.employee_id || f.employee_name || '-');
+            if (!groups.has(key)) groups.set(key, { key, id: String(f.employee_id || ''), name: f.employee_name || '-', role: f.employee_role || '', rows: [], consecutive: consec.get(String(f.employee_id)) || 0 });
+            groups.get(key).rows.push(f);
+        });
+        const techs = [...groups.values()].sort((x, y2) => (x.consecutive - y2.consecutive) || x.name.localeCompare(y2.name, 'es'));
+        return { d, cut: d.cut || {}, techs };
+    }
+
+    window.trCutPDF = async function (cutId, label, onlyEmployeeId) {
         if (busy) return;
         busy = true;
         showToast('Generando PDF…');
@@ -300,21 +343,14 @@
                 letterhead = await afcLoadCajaReceiptLetterhead();
             } catch (e) { return showToast(e && e.message ? e.message : 'No se pudo cargar el encabezado y pie de página.', 'error'); }
 
-            const r = await rpc('ops_tr_cut_detail', Object.assign(auth(), { p_cut_id: cutId }));
-            if (!r.ok) return showToast(r.msg || 'Error al obtener detalle del corte.', 'error');
-            const d = r.data || {};
-            const cut = d.cut || {};
-            const filas = d.rows || [];
-            if (!filas.length) return showToast('Este corte no tiene traslados.', 'error');
-
-            /* Una legalización por técnico */
-            const groups = new Map();
-            filas.forEach(f => {
-                const key = String(f.employee_id || f.employee_name || '—');
-                if (!groups.has(key)) groups.set(key, { name: f.employee_name || '—', role: f.employee_role || '', rows: [] });
-                groups.get(key).rows.push(f);
-            });
-            const techs = [...groups.values()].sort((x, y2) => x.name.localeCompare(y2.name, 'es'));
+            const res = await trCutFetch(cutId);
+            if (res.err) return showToast(res.err, 'error');
+            const cut = res.cut;
+            let techs = res.techs;
+            if (!techs.length) return showToast('Este corte no tiene traslados.', 'error');
+            if (techs.some(x => !x.consecutive)) return showToast('Falta ejecutar el SQL 15 (consecutivos de legalización) en Supabase.', 'error');
+            if (onlyEmployeeId) techs = techs.filter(x => x.id === String(onlyEmployeeId));
+            if (!techs.length) return showToast('No se encontró ese técnico en el corte.', 'error');
 
             const doc = new JsPDF('portrait', 'mm', 'letter');
             const PW = doc.internal.pageSize.getWidth();
@@ -324,7 +360,6 @@
             const HEAD_Y = 6, FOOT_Y = PH - 6 - IMG_H;
             const TOP = HEAD_Y + IMG_H + 8, BOTTOM = FOOT_Y - 8;
             const NAVY = [27, 54, 93];
-            const cutShort = String(cut.id || '').slice(0, 8).toUpperCase();
             let y = TOP;
             let techFirstPage = 1;
             const pageRanges = [];
@@ -355,28 +390,24 @@
                 };
                 header();
                 rowsData.forEach((row, i) => {
-                    const wrapped = row.map((cell, ci) => doc.splitTextToSize(String(cell), cols[ci].w - 4));
-                    const rowH = Math.max(...wrapped.map(l => l.length), 1) * 3.5 + 3;
+                    // Se mide con la MISMA fuente con la que se dibuja (si no, el texto se sobrepone)
+                    const wrapped = row.map((cell, ci) => {
+                        doc.setFont('helvetica', ci === cols.length - 1 ? 'bold' : 'normal'); doc.setFontSize(7.5);
+                        return doc.splitTextToSize(clean(cell), cols[ci].w - 4);
+                    });
+                    const rowH = Math.max(...wrapped.map(l => l.length), 1) * 3.6 + 3.4;
                     if (y + rowH > BOTTOM) { newPage(); header(); }
                     if (i % 2 === 1) { doc.setFillColor(244, 247, 251); doc.rect(M, y, CW, rowH, 'F'); }
                     let x = M;
                     wrapped.forEach((lines, ci) => {
                         const last = ci === cols.length - 1;
                         doc.setFont('helvetica', last ? 'bold' : 'normal'); doc.setFontSize(7.5); doc.setTextColor(30, 41, 59);
-                        if (cols[ci].right) doc.text(lines, x + cols[ci].w - 2, y + 4, { align: 'right' }); else doc.text(lines, x + 2, y + 4);
+                        if (cols[ci].right) doc.text(lines, x + cols[ci].w - 2, y + 4.2, { align: 'right' }); else doc.text(lines, x + 2, y + 4.2);
                         x += cols[ci].w;
                     });
                     doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.2); doc.line(M, y + rowH, M + CW, y + rowH);
                     y += rowH;
                 });
-            };
-            const totalRow = (label2, value) => {
-                ensure(9);
-                doc.setFillColor(...NAVY); doc.rect(M, y, CW, 7, 'F');
-                doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(255, 255, 255);
-                doc.text(label2, M + 3, y + 4.8);
-                doc.text(value, M + CW - 3, y + 4.8, { align: 'right' });
-                y += 7;
             };
             const moneyPdf = n => '$ ' + Math.round(Number(n) || 0).toLocaleString('es-CO');
 
@@ -384,7 +415,7 @@
                 if (ti === 0) decorate(); else newPage();
                 techFirstPage = doc.getNumberOfPages();
                 const total = tech.rows.reduce((s, x) => s + (Number(x.amount) || 0), 0);
-                const docNo = 'LT-' + cutShort + '-' + String(ti + 1).padStart(2, '0');
+                const docNo = docNoDe(tech.consecutive);
 
                 doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(15, 23, 42);
                 doc.text('LEGALIZACIÓN DE TRANSPORTES', PW / 2, y + 5, { align: 'center' });
@@ -394,17 +425,18 @@
 
                 const info = [
                     ['Técnico', tech.name],
-                    ['Cargo', tech.role || 'Sin registrar'],
-                    ['Periodo del corte', dmy(cut.period_start) + ' al ' + dmy(cut.period_end)],
-                    ['Estado del corte', cut.status || '—'],
+                    ['Cargo', cargoDe(tech.role)],
+                    ['Periodo del corte', dmyPdf(cut.period_start) + ' al ' + dmyPdf(cut.period_end)],
+                    ['Mes', mesesDe(tech.rows)],
                     ['Traslados', String(tech.rows.length)],
                     ['Total a legalizar', moneyPdf(total)]
                 ];
                 const colW = CW / 2;
                 for (let i = 0; i < info.length; i += 2) {
                     const cells = [info[i], info[i + 1]];
-                    const lines = cells.map(c => doc.splitTextToSize(String(c[1]), colW - 8));
-                    const h = Math.max(...lines.map(l => l.length)) * 4 + 8;
+                    doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+                    const lines = cells.map(c => doc.splitTextToSize(clean(c[1]), colW - 8));
+                    const h = Math.max(...lines.map(l => l.length)) * 4.2 + 9;
                     ensure(h + 2);
                     cells.forEach((c, k) => {
                         const x = M + k * colW;
@@ -412,45 +444,33 @@
                         doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(100, 116, 139);
                         doc.text(c[0].toUpperCase(), x + 3, y + 4);
                         doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(15, 23, 42);
-                        doc.text(lines[k], x + 3, y + 8.5);
+                        doc.text(lines[k], x + 3, y + 9);
                     });
                     y += h;
                 }
                 y += 6;
 
                 sectionTitle('Detalle de traslados');
-                const cols = [{ h: 'Fecha', w: 20 }, { h: 'Origen → Destino', w: 62 }, { h: 'Motivo', w: 52 }, { h: 'Origen del dato', w: 20 }, { h: 'Valor', w: CW - 154, right: true }];
-                drawTable(cols, tech.rows.map(x => [
-                    dmy(x.work_date),
-                    (x.from_client_name || '—') + ' → ' + (x.to_client_name || '—'),
-                    x.reason || '—',
-                    x.source === 'gps' ? 'GPS' : 'Manual',
-                    moneyPdf(x.amount)
-                ]));
-                y += 5;
-                totalRow('TOTAL A LEGALIZAR (' + tech.rows.length + ' traslados)', moneyPdf(total));
-                y += 5;
+                drawTable(
+                    [{ h: 'Fecha', w: 24 }, { h: 'Origen', w: 60 }, { h: 'Destino', w: 60 }, { h: 'Valor', w: CW - 144, right: true }],
+                    tech.rows.map(x => [dmyPdf(x.work_date), x.from_client_name || '-', x.to_client_name || '-', moneyPdf(x.amount)])
+                );
+                y += 6;
 
                 sectionTitle('Resumen');
                 drawTable([{ h: 'Concepto', w: CW - 50 }, { h: 'Valor', w: 50, right: true }], [
-                    ['Traslados aprobados en el corte', String(tech.rows.length)],
+                    ['Cantidad de traslados', String(tech.rows.length)],
                     ['Valor total transportes', moneyPdf(total)]
                 ]);
-                y += 4;
 
-                ensure(38);
-                y += 15;
+                /* Firma: únicamente el técnico */
+                ensure(34);
+                y += 22;
+                const sigW = 80, sx = M + (CW - sigW) / 2;
                 doc.setDrawColor(100, 116, 139); doc.setLineWidth(0.3);
-                const sigGap = 7, sigW = (CW - sigGap * 2) / 3;
-                [['Quién legaliza', tech.name], ['Quién supervisa', ''], ['Quién recibe', '']].forEach(([role, person], k) => {
-                    const x = M + k * (sigW + sigGap);
-                    doc.line(x, y, x + sigW, y);
-                    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(15, 23, 42);
-                    const nameLines = doc.splitTextToSize(String(person || ''), sigW - 2).slice(0, 2);
-                    if (nameLines.length) doc.text(nameLines, x + sigW / 2, y + 4.2, { align: 'center' });
-                    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(100, 116, 139);
-                    doc.text(role + ' · Firma', x + sigW / 2, y + 12.5, { align: 'center' });
-                });
+                doc.line(sx, y, sx + sigW, y);
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(15, 23, 42);
+                doc.text(doc.splitTextToSize(clean(tech.name), sigW).slice(0, 2), PW / 2, y + 5, { align: 'center' });
                 pageRanges.push([techFirstPage, doc.getNumberOfPages()]);
             });
 
@@ -463,13 +483,106 @@
                 }
             });
 
-            const fname = 'Legalizacion_Transportes_' + String(cut.period_start || '').replace(/-/g, '') + '_' + String(cut.period_end || '').replace(/-/g, '') + '.pdf';
+            const fname = 'Legalizacion_Transportes_' + (onlyEmployeeId ? docNoDe(techs[0].consecutive) + '_' : '') + String(cut.period_start || '').replace(/-/g, '') + '_' + String(cut.period_end || '').replace(/-/g, '') + '.pdf';
             doc.save(fname);
             showToast('PDF descargado: ' + fname + ' (' + techs.length + ' legalización(es))');
         } catch (e) {
             showToast('Error al generar PDF: ' + (e.message || e), 'error');
         } finally { busy = false; }
     };
+
+    /* ================================================================
+       Detalle del corte (doble clic en la lista) + marcar como pagado
+    ================================================================ */
+    function ensureDetailModal() {
+        let m = q('trcutd-modal');
+        if (m) return m;
+        const st = document.createElement('style');
+        st.textContent = '#trcutd-modal{z-index:100050}#trcutd-modal .mx-sheet{max-width:760px;max-height:92vh;overflow-y:auto}' +
+            '.trd-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:12px 14px}' +
+            '.trd-kpi{border:1px solid rgba(148,163,184,.35);border-radius:12px;padding:9px 11px}.trd-kpi small{display:block;font-size:10px;opacity:.65;text-transform:uppercase;font-weight:700}.trd-kpi b{font-size:14px}' +
+            '.trd-act{display:flex;gap:8px;flex-wrap:wrap;margin:0 14px 12px}' +
+            '.trd-tech{border:1px solid rgba(148,163,184,.35);border-radius:14px;margin:0 14px 10px;overflow:hidden}.trd-tech summary{cursor:pointer;padding:11px 13px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}' +
+            '.trd-tech summary .sp{flex:1}.trd-tbl{width:100%;border-collapse:collapse;font-size:12px}.trd-tbl th,.trd-tbl td{padding:6px 8px;border-top:1px solid rgba(148,163,184,.3);text-align:left;vertical-align:top}.trd-tbl th{font-size:10px;text-transform:uppercase;opacity:.65}.trd-tbl .r{text-align:right;white-space:nowrap}';
+        document.head.appendChild(st);
+        m = document.createElement('div');
+        m.id = 'trcutd-modal'; m.className = 'mx-modal hidden';
+        m.onclick = e => { if (e.target === m) trCutCloseDetail(); };
+        m.innerHTML = '<div class="mx-sheet" role="dialog" aria-modal="true"><div class="mx-head"><h3><i class="fa-solid fa-scissors text-teal-600"></i> <span id="trcutd-title">Detalle del corte</span></h3><button type="button" class="mx-x" onclick="trCutCloseDetail()" aria-label="Cerrar">×</button></div><div id="trcutd-body"></div></div>';
+        document.body.appendChild(m);
+        return m;
+    }
+    window.trCutCloseDetail = function () { const m = q('trcutd-modal'); if (m) m.classList.add('hidden'); };
+
+    window.trCutOpenDetail = async function (cutId) {
+        const m = ensureDetailModal(), body = q('trcutd-body');
+        m.classList.remove('hidden');
+        body.innerHTML = '<div class="oc-empty">Cargando…</div>';
+        const res = await trCutFetch(cutId);
+        if (res.err) { body.innerHTML = '<div class="oc-err" style="margin:14px">' + esc(res.err) + '</div>'; if (/no encontrado|revertido/i.test(res.err)) { setTimeout(trCutCloseDetail, 1600); trCutsLoad(false); } return; }
+        const { d, cut, techs } = res;
+        const paid = cut.status === 'pagado';
+        q('trcutd-title').textContent = 'Corte ' + dmy(cut.period_start) + ' al ' + dmy(cut.period_end);
+        const grand = Number(d.grand_total || 0), n = (d.rows || []).length;
+        const kpi = (l, v) => '<div class="trd-kpi"><small>' + l + '</small><b>' + v + '</b></div>';
+        let h = '<div class="trd-kpis">' +
+            kpi('Estado', paid ? 'Pagado' : 'Cerrado (pendiente de pago)') +
+            kpi('Total del corte', money(grand)) +
+            kpi('Traslados', n) + kpi('Técnicos', techs.length) +
+            kpi('Cerrado', esc(dtime(cut.closed_at)) + '<br><span style="font-weight:500;font-size:11px">por ' + esc(userName(cut.closed_by)) + '</span>') +
+            (paid ? kpi('Pagado', esc(dtime(cut.paid_at)) + '<br><span style="font-weight:500;font-size:11px">por ' + esc(userName(cut.paid_by)) + '</span>') : '') +
+            '</div>';
+        if (cut.note) h += '<div class="oc-card" style="margin:0 14px 12px"><b>Nota:</b> ' + esc(cut.note) + '</div>';
+        h += '<div class="trd-act">' +
+            '<button type="button" class="mx-btn mx-btn-pri" onclick="trCutPDF(\'' + esc(cut.id) + '\')"><i class="fa-solid fa-file-pdf"></i> Descargar PDF (todos los técnicos)</button>' +
+            (!paid ? '<button type="button" class="mx-btn mx-btn-pri" style="background:#059669" onclick="trCutPay(\'' + esc(cut.id) + '\')"><i class="fa-solid fa-circle-check"></i> Marcar como pagado</button>' +
+                     '<button type="button" class="mx-btn" onclick="trCutRevertFromDetail(\'' + esc(cut.id) + '\')">Revertir corte</button>' : '') +
+            '</div>';
+        h += techs.map(tc => {
+            const total = tc.rows.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+            return '<details class="trd-tech"><summary><b>' + docNoDe(tc.consecutive) + '</b><span>' + esc(tc.name) + ' · ' + esc(cargoDe(tc.role)) + '</span><span class="sp"></span><span>' + esc(mesesDe(tc.rows)) + '</span><span>' + tc.rows.length + ' traslado(s)</span><b>' + money(total) + '</b>' +
+                '<button type="button" class="oc-mini" onclick="event.preventDefault();event.stopPropagation();trCutPDF(\'' + esc(cut.id) + '\',\'\',\'' + esc(tc.id) + '\')"><i class="fa-solid fa-file-pdf"></i> PDF</button></summary>' +
+                '<div style="overflow-x:auto"><table class="trd-tbl"><thead><tr><th>Fecha</th><th>Origen</th><th>Destino</th><th>Motivo</th><th>Fuente</th><th class="r">Valor</th></tr></thead><tbody>' +
+                tc.rows.map(x => '<tr><td>' + dmy(x.work_date) + '</td><td>' + esc(x.from_client_name || '—') + '</td><td>' + esc(x.to_client_name || '—') + '</td><td>' + esc(x.reason || '—') + '</td><td>' + (x.source === 'gps' ? 'GPS' : 'Manual') + '</td><td class="r"><b>' + money(x.amount) + '</b></td></tr>').join('') +
+                '</tbody></table></div></details>';
+        }).join('');
+        body.innerHTML = h;
+    };
+
+    window.trCutPay = async function (cutId) {
+        if (busy) return;
+        if (!confirm('¿Confirmas que este corte ya fue PAGADO?\n\nAl marcarlo como pagado ya no podrá revertirse y sus consecutivos de legalización quedan fijos.')) return;
+        busy = true;
+        try {
+            const r = await rpc('ops_cut_pay', Object.assign(auth(), { p_id: cutId }));
+            if (!r.ok) return showToast(r.msg || 'No se pudo marcar como pagado.', 'error');
+            if (typeof registrarAuditoria === 'function') registrarAuditoria('UPDATE', 'operational_cuts', 'Corte de transportes pagado ' + cutId);
+            showToast('Corte marcado como pagado.');
+        } finally { busy = false; }
+        await trCutsLoad(false);
+        trCutOpenDetail(cutId);
+    };
+
+    window.trCutRevertFromDetail = async function (cutId) {
+        await window.trCutRevert(cutId);
+        trCutOpenDetail(cutId);   // si ya no existe, la ventana se cierra sola
+    };
+
+    /* Doble clic / doble toque sobre un corte de la lista abre el detalle */
+    (function () {
+        const rowOf = el => el && el.closest ? el.closest('#trcut-list .tr-cut-row') : null;
+        document.addEventListener('dblclick', e => {
+            if (e.target.closest('button, a')) return;
+            const r = rowOf(e.target); if (r) { const s = window.getSelection && window.getSelection(); if (s && s.removeAllRanges) s.removeAllRanges(); trCutOpenDetail(r.dataset.cutid); }
+        });
+        let last = { r: null, t: 0 };
+        document.addEventListener('pointerup', e => {
+            if (e.pointerType !== 'touch' || e.target.closest('button, a')) return;
+            const r = rowOf(e.target); if (!r) { last.r = null; return; }
+            const now = Date.now();
+            if (last.r === r && now - last.t < 350) { last.r = null; trCutOpenDetail(r.dataset.cutid); } else last = { r, t: now };
+        });
+    })();
 
     /* Convierte una URL de imagen a base64 para incrustarla en jsPDF */
     async function fetchImgBase64(url) {
@@ -524,5 +637,5 @@
     };
 
     document.addEventListener('DOMContentLoaded', () => { const a = q('tr-amt'); if (a) a.addEventListener('input', () => { const n = parseInt(a.value.replace(/\D/g, ''), 10) || 0; a.value = n ? n.toLocaleString('es-CO') : ''; }); });
-    document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (q('trcut-modal') && !q('trcut-modal').classList.contains('hidden')) trCloseCuts(); else if (q('tr-modal') && !q('tr-modal').classList.contains('hidden')) trCloseNew(); });
+    document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (q('trcutd-modal') && !q('trcutd-modal').classList.contains('hidden')) { trCutCloseDetail(); return; } if (q('trcut-modal') && !q('trcut-modal').classList.contains('hidden')) trCloseCuts(); else if (q('tr-modal') && !q('tr-modal').classList.contains('hidden')) trCloseNew(); });
 })();
