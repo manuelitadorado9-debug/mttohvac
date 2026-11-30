@@ -34,6 +34,7 @@
 <link id="v5-overrides" rel="stylesheet" href="css/admin/v5-overrides.css?v=f0">
 <link id="v6-overrides" rel="stylesheet" href="css/admin/v6-overrides.css?v=f0">
 <link id="v7-overrides" rel="stylesheet" href="css/admin/v7-overrides.css?v=f0">
+<link id="orders-table-css" rel="stylesheet" href="css/admin/orders-table.css?v=1">
 
 <link id="nav-qr-css" rel="stylesheet" href="css/admin/nav-qr-css.css?v=f0">
 
@@ -201,16 +202,19 @@
                     <h3 class="font-black text-sm text-slate-800 tracking-tight">Órdenes de Trabajo Activas</h3>
                 </div>
                 <div class="overflow-x-auto">
-                    <table>
+                    <table class="ord-table">
+                        <colgroup>
+                            <col style="width:9%"><col style="width:18%"><col style="width:8%"><col style="width:15%"><col style="width:9%"><col style="width:11%"><col style="width:30%">
+                        </colgroup>
                         <thead>
                             <tr>
                                 <th>Orden</th>
                                 <th>Cliente</th>
-                                <th>Equipos</th>
+                                <th class="ord-center">Equipos</th>
                                 <th>Técnico</th>
-                                <th>Fecha</th>
-                                <th>Estado</th>
-                                <th class="text-right">Acciones</th>
+                                <th class="ord-center">Fecha</th>
+                                <th class="ord-center">Estado</th>
+                                <th>Acciones</th>
                             </tr>
                         </thead>
                         <tbody id="dash-orders-table-body"></tbody>
