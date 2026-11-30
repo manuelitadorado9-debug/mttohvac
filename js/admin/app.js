@@ -3526,7 +3526,7 @@ async function authPedirNuevaClave() {
             document.getElementById('kpi-dash-bill').innerText = filteredOrders.filter(o => hvacOrderState(o) === 'BILLED').length;
 
             const dashKey = o => String(o.createdAt || o.date || '');
-            const dashSorted = [...filteredOrders].sort((x, y) => dashKey(y).localeCompare(dashKey(x)) || String(y.date || '').localeCompare(String(x.date || '')) || (prevParse(y.id) - prevParse(x.id)) || String(y.id).localeCompare(String(x.id)));
+            const dashSorted = filteredOrders.filter(o => ['PENDING', 'IN_PROGRESS'].includes(hvacOrderState(o))).sort((x, y) => dashKey(y).localeCompare(dashKey(x)) || String(y.date || '').localeCompare(String(x.date || '')) || (prevParse(y.id) - prevParse(x.id)) || String(y.id).localeCompare(String(x.id)));
             dashOrdersRows = dashSorted;
             dashOrdersPage = Math.min(dashOrdersPage, Math.max(1, Math.ceil(dashSorted.length / DASH_ORDERS_PER_PAGE)));
             renderDashOrdersPage();
@@ -3544,21 +3544,25 @@ async function authPedirNuevaClave() {
                 const statusBadge = hvacStateBadge(hvacOrderState(o)) + hvacToolChip(o);
 
                 tbody.insertAdjacentHTML('beforeend', `<tr>
-                    <td class="font-bold text-slate-900">${esc(o.id)}</td>
-                    <td class="font-bold text-teal-700">${esc(o.client)}</td>
-                    <td><span class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-semibold text-xs">${(o.equipmentIds || []).length} Equipos</span></td>
-                    <td class="font-medium text-slate-600">${esc(o.technician || 'Sin asignar')}</td>
-                    <td class="font-medium">${esc(o.date || '-')}</td>
-                    <td>${statusBadge}</td>
-                    <td class="text-right">
-                        <div class="flex items-center justify-end gap-1.5 flex-wrap">
-                            <button onclick="openOrderHub('${escJs(o.id)}')" class="btn-teal text-xs py-1.5 px-3"><i class="fa-solid fa-folder-open"></i> Revisar</button>
-                            <select id="hvac-report-type-${escJs(o.id)}" aria-label="Tipo de informe para ${esc(o.id)}" class="input-box text-xs" style="width:150px;min-width:130px;padding:6px 8px">
+                    <td class="ord-id">${esc(o.id)}</td>
+                    <td class="ord-client">${esc(o.client)}</td>
+                    <td class="ord-center"><span class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-semibold text-xs whitespace-nowrap">${(o.equipmentIds || []).length} Equipos</span></td>
+                    <td class="ord-tech">${esc(o.technician || 'Sin asignar')}</td>
+                    <td class="ord-center ord-date">${esc(o.date || '-')}</td>
+                    <td class="ord-center">
+                        <div class="ord-status">
+                            ${statusBadge}
+                            ${typeof window.hvacEmailChipHtml === 'function' ? window.hvacEmailChipHtml(o) : ''}
+                        </div>
+                    </td>
+                    <td>
+                        <div class="ord-actions">
+                            <select id="hvac-report-type-${escJs(o.id)}" aria-label="Tipo de informe para ${esc(o.id)}" class="input-box ord-type">
                                 ${(() => { const rt = billingRoutineType(o); return [['REVISION','Revisión / Diagnóstico'],['PREVENTIVO','Mantenimiento preventivo'],['CORRECTIVO','Mantenimiento correctivo']].map(([v,l]) => `<option value="${v}"${v === rt ? ' selected' : ''}>${l}</option>`).join(''); })()}
                             </select>
-                            <button onclick="hvacGenerateOrderReport('${escJs(o.id)}', document.getElementById('hvac-report-type-${escJs(o.id)}').value)" class="text-xs py-1.5 px-3 rounded-lg font-bold bg-indigo-600 hover:bg-indigo-700 text-white" title="Generar informe PDF"><i class="fa-solid fa-file-pdf"></i> Informe PDF</button>
+                            <button onclick="openOrderHub('${escJs(o.id)}')" class="btn-teal ord-btn"><i class="fa-solid fa-folder-open"></i> Revisar</button>
+                            <button onclick="hvacGenerateOrderReport('${escJs(o.id)}', document.getElementById('hvac-report-type-${escJs(o.id)}').value)" class="ord-btn ord-btn-pdf" title="Generar informe PDF"><i class="fa-solid fa-file-pdf"></i> Informe PDF</button>
                             ${typeof window.hvacEmailButtonHtml === 'function' ? window.hvacEmailButtonHtml(o, escJs(o.id)) : ''}
-                            ${typeof window.hvacEmailChipHtml === 'function' ? window.hvacEmailChipHtml(o) : ''}
                         </div>
                     </td>
                 </tr>`);

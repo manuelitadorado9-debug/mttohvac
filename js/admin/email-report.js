@@ -185,7 +185,7 @@
   // Botón "Enviar por correo" (manual) — se inserta en la fila de cada orden terminada
   window.hvacEmailButtonHtml = function (order, safeId) {
     if (mode() === 'off') return '';
-    return '<button onclick="hvacEmailOrderReport(\'' + safeId + '\', document.getElementById(\'hvac-report-type-' + safeId + '\').value)" class="text-xs py-1.5 px-3 rounded-lg font-bold bg-teal-600 hover:bg-teal-700 text-white" title="Generar el informe y enviarlo por correo al cliente"><i class="fa-solid fa-envelope"></i> Enviar por correo</button>';
+    return '<button onclick="hvacEmailOrderReport(\'' + safeId + '\', document.getElementById(\'hvac-report-type-' + safeId + '\').value)" class="ord-btn ord-btn-mail" title="Generar el informe y enviarlo por correo al cliente"><i class="fa-solid fa-envelope"></i> Enviar por correo</button>';
   };
 
   window.hvacEmailOrderReport = async function (orderId, reportType) {
