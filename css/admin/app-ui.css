@@ -711,3 +711,48 @@ td .font-mono { overflow-wrap:anywhere; word-break:normal; line-height:1.45; }
   }
 }
 
+/* ---------- Consecutivos, códigos de orden y fechas siempre en una sola línea ---------- */
+#view-admin-history .overflow-x-auto > table {
+  min-width: 60rem;
+}
+#history-table-body td:nth-child(1):not([colspan]),
+#history-table-body td:nth-child(4),
+#history-table-body td:nth-child(7),
+#dash-orders-table-body td.ord-id,
+#dash-orders-table-body td.ord-date,
+#billing-table-body td:nth-child(1):not([colspan]),
+#billing-table-body td:nth-child(4),
+#billing-table-body td:nth-child(5),
+#billing-table-body td:nth-child(6),
+#billing-table-body td:nth-child(7),
+#billing-table-body td:nth-child(8),
+#manual-invoices-table-body td:nth-child(1):not([colspan]),
+#manual-invoices-table-body td:nth-child(5),
+#manual-invoices-table-body td:nth-child(6),
+#manual-invoices-table-body td:nth-child(7),
+#financial-table-body td:nth-child(1):not([colspan]) > span:first-child,
+#financial-table-body td:nth-child(4),
+#financial-table-body td:nth-child(5),
+#financial-table-body td:nth-child(6),
+#financial-table-body td:nth-child(7),
+#financial-table-body td:nth-child(8),
+#equipments-table-body td:nth-child(1):not([colspan]),
+#equipments-table-body td:nth-child(4),
+#planning-table-body td:nth-child(3),
+#planning-table-body td:nth-child(4),
+#att-table-body td:nth-child(1):not([colspan]),
+#att-table-body td:nth-child(2),
+.tr-table td:nth-child(1):not([colspan]) {
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+  overflow-wrap: normal !important;
+}
+@media (min-width: 768px) {
+  #caja-unified-table-body td:nth-child(1):not([colspan]),
+  #agenda-table-body td:nth-child(4),
+  #agenda-table-body td:nth-child(1) .font-mono {
+    white-space: nowrap !important;
+    word-break: keep-all !important;
+    overflow-wrap: normal !important;
+  }
+}

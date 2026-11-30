@@ -29,7 +29,7 @@
     <!-- SheetJS (xlsx) -->
     <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     
-    <link id="app-ui" rel="stylesheet" href="css/admin/app-ui.css?v=f1">
+    <link id="app-ui" rel="stylesheet" href="css/admin/app-ui.css?v=f2">
 
 <link id="v5-overrides" rel="stylesheet" href="css/admin/v5-overrides.css?v=f0">
 <link id="v6-overrides" rel="stylesheet" href="css/admin/v6-overrides.css?v=f0">
@@ -204,7 +204,7 @@
                 <div class="overflow-x-auto">
                     <table class="ord-table">
                         <colgroup>
-                            <col style="width:10%"><col style="width:16%"><col style="width:8%"><col style="width:14%"><col style="width:9%"><col style="width:9%"><col style="width:34%">
+                            <col style="width:12%"><col style="width:15%"><col style="width:8%"><col style="width:14%"><col style="width:9%"><col style="width:9%"><col style="width:33%">
                         </colgroup>
                         <thead>
                             <tr>
@@ -918,13 +918,49 @@
                         <div class="set-card">
                             <h3><i class="fa-solid fa-eye-slash text-amber-600"></i> Funciones visibles</h3>
                             <p class="set-sub">Globales: se aplican a todos los administradores.</p>
-                            <label class="set-row"><span><b>Carga manual de facturas</b><small>Registrar una factura histórica individual.</small></span><input type="checkbox" id="setting-show-manual-invoice" onchange="saveAppFeatureSettings()" class="set-check"></label>
-                            <label class="set-row"><span><b>Carga masiva de facturas por Excel</b><small>Importar varias facturas de una vez.</small></span><input type="checkbox" id="setting-show-bulk-invoice" onchange="saveAppFeatureSettings()" class="set-check"></label>
-                            <label class="set-row"><span><b>Carga de proyección anual</b><small>Importar las metas mensuales de facturación.</small></span><input type="checkbox" id="setting-show-financial-projection" onchange="saveAppFeatureSettings()" class="set-check"></label>
+                            <label class="set-row">
+                                <span class="set-row-info"><b>Carga manual de facturas</b><small>Registrar una factura histórica individual.</small></span>
+                                <span class="set-toggle">
+                                    <input type="checkbox" id="setting-show-manual-invoice" onchange="saveAppFeatureSettings()" class="set-toggle-input">
+                                    <span class="set-toggle-btn" aria-hidden="true">
+                                        <span class="st-on"><i class="fa-solid fa-circle-check"></i> Activado</span>
+                                        <span class="st-off"><i class="fa-solid fa-circle-xmark"></i> Desactivado</span>
+                                    </span>
+                                </span>
+                            </label>
+                            <label class="set-row">
+                                <span class="set-row-info"><b>Carga masiva de facturas por Excel</b><small>Importar varias facturas de una vez.</small></span>
+                                <span class="set-toggle">
+                                    <input type="checkbox" id="setting-show-bulk-invoice" onchange="saveAppFeatureSettings()" class="set-toggle-input">
+                                    <span class="set-toggle-btn" aria-hidden="true">
+                                        <span class="st-on"><i class="fa-solid fa-circle-check"></i> Activado</span>
+                                        <span class="st-off"><i class="fa-solid fa-circle-xmark"></i> Desactivado</span>
+                                    </span>
+                                </span>
+                            </label>
+                            <label class="set-row">
+                                <span class="set-row-info"><b>Carga de proyección anual</b><small>Importar las metas mensuales de facturación.</small></span>
+                                <span class="set-toggle">
+                                    <input type="checkbox" id="setting-show-financial-projection" onchange="saveAppFeatureSettings()" class="set-toggle-input">
+                                    <span class="set-toggle-btn" aria-hidden="true">
+                                        <span class="st-on"><i class="fa-solid fa-circle-check"></i> Activado</span>
+                                        <span class="st-off"><i class="fa-solid fa-circle-xmark"></i> Desactivado</span>
+                                    </span>
+                                </span>
+                            </label>
                         </div>
                         <div class="set-card">
                             <h3><i class="fa-solid fa-shield-halved text-rose-600"></i> Política de facturación</h3>
-                            <label class="set-row"><span><b>Permitir facturar con gastos en $0</b><small>Activado: pide confirmación. Desactivado: bloquea hasta ingresar gastos.</small></span><input type="checkbox" id="setting-allow-zero-expenses" onchange="saveAppFeatureSettings()" class="set-check set-check-rose"></label>
+                            <label class="set-row">
+                                <span class="set-row-info"><b>Permitir facturar con gastos en $0</b><small>Activado: pide confirmación. Desactivado: bloquea hasta ingresar gastos.</small></span>
+                                <span class="set-toggle">
+                                    <input type="checkbox" id="setting-allow-zero-expenses" onchange="saveAppFeatureSettings()" class="set-toggle-input">
+                                    <span class="set-toggle-btn set-toggle-rose" aria-hidden="true">
+                                        <span class="st-on"><i class="fa-solid fa-circle-check"></i> Activado</span>
+                                        <span class="st-off"><i class="fa-solid fa-circle-xmark"></i> Desactivado</span>
+                                    </span>
+                                </span>
+                            </label>
                         </div>
                         <div class="set-card">
                             <h3><i class="fa-solid fa-envelope text-teal-600"></i> Envío de informes por correo</h3>
@@ -2174,7 +2210,7 @@
     </div></div>
   </div>
 </div>
-<link rel="stylesheet" href="css/admin/ops-config.css?v=2b">
+<link rel="stylesheet" href="css/admin/ops-config.css?v=2c">
 <script id="ops-config-module" src="js/admin/ops-config.js?v=2a"></script>
 <script id="ops-record-actions-module" src="js/admin/ops-record-actions.js?v=1a"></script>
 
