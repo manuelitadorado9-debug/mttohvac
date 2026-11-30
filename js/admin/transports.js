@@ -26,6 +26,7 @@
 
     window.trInit = function () {
         if (!started) { started = true; const t = new Date(), f = new Date(); f.setDate(f.getDate() - 30); q('tr-from').value = iso(f); q('tr-to').value = iso(t); }
+        if (q('tr-status')) q('tr-status').value = '';
         trLoad();
     };
 
@@ -161,7 +162,7 @@
             const d = r.data || {};
             if (typeof registrarAuditoria === 'function') registrarAuditoria('CREATE', 'hvac_transfers', 'Importación GPS ' + rg.from + ' a ' + rg.to + ': ' + (d.created || 0) + ' nuevos');
             showToast((d.created || 0) + ' traslado(s) nuevo(s) importado(s); ' + (d.duplicates || 0) + ' ya existían.');
-            q('tr-status').value = 'Pendiente';
+            if (q('tr-status') && q('tr-status').value !== 'Pendiente') q('tr-status').value = '';
             q('tr-from').value = rg.from || q('tr-from').value;
             q('tr-to').value = rg.to || q('tr-to').value;
             q('tr-preview-modal').classList.add('hidden');
@@ -633,7 +634,8 @@
             showToast('Traslado registrado. Queda pendiente de aprobación.');
             trCloseNew();
         } finally { busy = false; }
-        q('tr-status').value = 'Pendiente'; trLoad();
+        if (q('tr-status') && q('tr-status').value !== 'Pendiente') q('tr-status').value = '';
+        trLoad();
     };
 
     document.addEventListener('DOMContentLoaded', () => { const a = q('tr-amt'); if (a) a.addEventListener('input', () => { const n = parseInt(a.value.replace(/\D/g, ''), 10) || 0; a.value = n ? n.toLocaleString('es-CO') : ''; }); });
