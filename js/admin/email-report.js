@@ -57,6 +57,33 @@
         if (typeof cloudSaveOrder === 'function') await cloudSaveOrder(ord, { quiet: true });
       }
     } catch (_) {}
+    refreshEmailViews();
+  };
+
+  // Repinta los lugares donde se ve el estado de envío: dashboard, Histórico y Avance y la ventana Revisar.
+  function refreshEmailViews() {
+    try { if (typeof renderDashOrdersPage === 'function') renderDashOrdersPage(); } catch (_) {}
+    try {
+      const h = document.getElementById('view-admin-history');
+      if (h && !h.classList.contains('hidden') && typeof renderHistoryModule === 'function') renderHistoryModule();
+    } catch (_) {}
+    try { window.hvacEmailRefreshHubChip(); } catch (_) {}
+  }
+
+  // Chip de estado del correo dentro de la ventana «Revisar» (junto al título de la orden)
+  window.hvacEmailRefreshHubChip = function () {
+    const sub = document.getElementById('hub-order-subtitle');
+    if (!sub) return;
+    let box = document.getElementById('hub-email-chip');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'hub-email-chip';
+      box.style.marginTop = '4px';
+      sub.insertAdjacentElement('afterend', box);
+    }
+    const id = (typeof currentExecOrderId !== 'undefined') ? currentExecOrderId : null;
+    const o = id != null ? findOrder(id) : null;
+    box.innerHTML = o && typeof window.hvacEmailChipHtml === 'function' ? window.hvacEmailChipHtml(o) : '';
   };
   // Leer el estado: primero del objeto orden (Supabase), luego del log local
   const wasSent = (order, typeKey) => {

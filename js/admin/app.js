@@ -6084,6 +6084,7 @@ async function authPedirNuevaClave() {
             document.getElementById('order-hub-modal-backdrop').classList.remove('hidden');
             document.getElementById('hub-order-title').innerText = `Orden ${order.id}${order.zoneName ? ' · ' + order.zoneName : ''} - ${order.client}`;
             document.getElementById('hub-order-subtitle').innerText = `Técnico: ${order.technician} | Fecha: ${order.date}`;
+            if (typeof window.hvacEmailRefreshHubChip === 'function') window.hvacEmailRefreshHubChip();
 
             currentHubTab = 'equipos';
             updateHubTabButtons();
@@ -9569,7 +9570,7 @@ async function authPedirNuevaClave() {
                             <div style="font-size:10px;color:#94a3b8">${doneLabel}/${esc(totalLabel)} equipos completos</div>
                         </div>
                     </td>
-                    <td>${statusBadge}</td>
+                    <td>${statusBadge}<div class="mt-1">${typeof window.hvacEmailChipHtml === 'function' ? window.hvacEmailChipHtml(o) : ''}</div></td>
                     <td class="text-right">
                         <div class="inline-flex items-center gap-1.5">
                             <button onclick="openEditRoutineModal('${escJs(o.id)}')" class="p-2 text-slate-600 hover:bg-slate-100 rounded-xl transition" title="Editar rutina (técnicos, equipos y fechas)"><i class="fa-solid fa-pen"></i></button>
