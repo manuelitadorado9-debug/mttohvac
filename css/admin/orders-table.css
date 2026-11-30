@@ -1,29 +1,125 @@
-/* Órdenes de Trabajo Activas (Panel Principal): columnas alineadas y acciones en cuadrícula simétrica */
-.ord-table{table-layout:fixed}
-.overflow-x-auto>.ord-table{min-width:62rem}
-.ord-table th,.ord-table td{padding:.9rem .85rem;vertical-align:middle}
-.ord-table th:first-child,.ord-table td:first-child{padding-left:1.2rem}
-.ord-table th:last-child,.ord-table td:last-child{padding-right:1.2rem}
-.ord-table .ord-center{text-align:center}
-.ord-table .ord-id{font-weight:800;color:var(--text);white-space:nowrap}
-.ord-table .ord-client{font-weight:800;color:#0f766e;overflow-wrap:break-word;word-break:normal}
-html[data-theme="dark"] .ord-table .ord-client{color:#5eead4}
-.ord-table .ord-tech{font-weight:500;color:var(--text-2)}
-.ord-table .ord-date{white-space:nowrap;font-weight:500}
+/* Órdenes de Trabajo Activas (Panel Principal): columnas alineadas y botones ajustados al texto */
+.ord-table {
+  table-layout: fixed;
+  width: 100%;
+}
+.overflow-x-auto > .ord-table {
+  min-width: 68rem;
+}
+.ord-table th,
+.ord-table td {
+  padding: 0.9rem 0.75rem;
+  vertical-align: middle;
+}
+.ord-table th:first-child,
+.ord-table td:first-child {
+  padding-left: 1.2rem;
+}
+.ord-table th:last-child,
+.ord-table td:last-child {
+  padding-right: 1.2rem;
+}
+.ord-table .ord-center {
+  text-align: center;
+}
+.ord-table .ord-right {
+  text-align: right;
+}
+.ord-table .ord-id {
+  font-weight: 800;
+  color: var(--text);
+  white-space: nowrap;
+}
+.ord-table .ord-client {
+  font-weight: 800;
+  color: #0f766e;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+html[data-theme="dark"] .ord-table .ord-client {
+  color: #5eead4;
+}
+.ord-table .ord-tech {
+  font-weight: 500;
+  color: var(--text-2);
+}
+.ord-table .ord-date {
+  white-space: nowrap;
+  font-weight: 500;
+}
 
-/* Estado + correo: apilados y centrados */
-.ord-status{display:flex;flex-direction:column;align-items:center;gap:6px}
-.ord-status>*{margin:0}
+/* Estado centrado */
+.ord-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.ord-status > * {
+  margin: 0;
+}
 
-/* Acciones: 2×2 de celdas iguales (1 fila en pantallas anchas) */
-.ord-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;max-width:22rem;margin:0}
-.ord-actions>*{min-width:0;width:100%;height:2.25rem;margin:0}
-.ord-btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;padding:0 .6rem;border-radius:.7rem;font-size:.74rem;font-weight:800;line-height:1;white-space:nowrap;color:#fff;transition:filter .2s,transform .15s}
-.ord-btn:hover{filter:brightness(1.08)}
-.ord-btn:active{transform:scale(.98)}
-.ord-btn-pdf{background:linear-gradient(135deg,#6366f1,#4f46e5)}
-.ord-btn-mail{background:linear-gradient(135deg,#0d9488,#0f766e)}
-.ord-type{padding:0 .6rem !important;font-size:.74rem !important;height:2.25rem;text-overflow:ellipsis}
-@media (min-width:1500px){
-  .ord-actions{grid-template-columns:repeat(4,minmax(0,1fr));max-width:none}
+/* Acciones: botones autoajustables para que todo el texto encaje dentro del botón */
+.ord-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+}
+#app-main .ord-actions > button.ord-btn,
+.ord-actions > .ord-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  max-width: 100%;
+  min-height: 36px !important;
+  height: auto !important;
+  padding: 0.45rem 0.8rem !important;
+  margin: 0 !important;
+  gap: 0.4rem !important;
+  border-radius: 10px !important;
+  font-size: 0.75rem !important;
+  font-weight: 800 !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  color: #fff !important;
+  box-sizing: border-box;
+  transition: filter 0.2s, transform 0.15s;
+}
+#app-main .ord-actions > button.ord-btn i,
+.ord-actions > .ord-btn i {
+  font-size: 0.76rem;
+  flex: 0 0 auto;
+}
+.ord-btn:hover {
+  filter: brightness(1.08);
+}
+.ord-btn:active {
+  transform: scale(0.98);
+}
+.ord-btn-pdf {
+  background: linear-gradient(135deg, #6366f1, #4f46e5) !important;
+  box-shadow: 0 3px 8px -5px rgba(79, 70, 229, 0.55) !important;
+}
+.ord-btn-mail {
+  background: linear-gradient(135deg, #0d9488, #0f766e) !important;
+  box-shadow: 0 3px 8px -5px rgba(13, 148, 136, 0.55) !important;
+}
+
+@media (max-width: 520px) {
+  .ord-actions {
+    justify-content: stretch;
+  }
+  #app-main .ord-actions > button.ord-btn,
+  .ord-actions > .ord-btn {
+    flex: 1 1 auto !important;
+    white-space: normal !important;
+    text-align: center;
+  }
 }
