@@ -3542,6 +3542,7 @@ async function authPedirNuevaClave() {
             const from = (dashOrdersPage - 1) * DASH_ORDERS_PER_PAGE;
             dashOrdersRows.slice(from, from + DASH_ORDERS_PER_PAGE).forEach(o => {
                 const statusBadge = hvacStateBadge(hvacOrderState(o)) + hvacToolChip(o);
+                const rt = billingRoutineType(o);
 
                 tbody.insertAdjacentHTML('beforeend', `<tr>
                     <td class="ord-id">${esc(o.id)}</td>
@@ -3552,16 +3553,12 @@ async function authPedirNuevaClave() {
                     <td class="ord-center">
                         <div class="ord-status">
                             ${statusBadge}
-                            ${typeof window.hvacEmailChipHtml === 'function' ? window.hvacEmailChipHtml(o) : ''}
                         </div>
                     </td>
-                    <td>
+                    <td class="ord-right">
                         <div class="ord-actions">
-                            <select id="hvac-report-type-${escJs(o.id)}" aria-label="Tipo de informe para ${esc(o.id)}" class="input-box ord-type">
-                                ${(() => { const rt = billingRoutineType(o); return [['REVISION','Revisión / Diagnóstico'],['PREVENTIVO','Mantenimiento preventivo'],['CORRECTIVO','Mantenimiento correctivo']].map(([v,l]) => `<option value="${v}"${v === rt ? ' selected' : ''}>${l}</option>`).join(''); })()}
-                            </select>
-                            <button onclick="openOrderHub('${escJs(o.id)}')" class="btn-teal ord-btn"><i class="fa-solid fa-folder-open"></i> Revisar</button>
-                            <button onclick="hvacGenerateOrderReport('${escJs(o.id)}', document.getElementById('hvac-report-type-${escJs(o.id)}').value)" class="ord-btn ord-btn-pdf" title="Generar informe PDF"><i class="fa-solid fa-file-pdf"></i> Informe PDF</button>
+                            <button type="button" onclick="openOrderHub('${escJs(o.id)}')" class="btn-teal ord-btn"><i class="fa-solid fa-folder-open"></i> <span>Revisar</span></button>
+                            <button type="button" onclick="hvacGenerateOrderReport('${escJs(o.id)}', '${escJs(rt)}')" class="ord-btn ord-btn-pdf" title="Generar informe PDF"><i class="fa-solid fa-file-pdf"></i> <span>Informe PDF</span></button>
                             ${typeof window.hvacEmailButtonHtml === 'function' ? window.hvacEmailButtonHtml(o, escJs(o.id)) : ''}
                         </div>
                     </td>
