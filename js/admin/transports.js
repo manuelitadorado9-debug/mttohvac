@@ -7,6 +7,15 @@
     const money = n => '$ ' + _fmtN(Math.round(Number(n) || 0));
     const dmy = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : '—'; };
     const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    // Repara texto con codificación dañada (ej. "automático" o "→" corrompidos en registros antiguos de GPS)
+    const cleanReason = s => {
+        if (!s) return '—';
+        let t = String(s);
+        t = t.replace(/Traslado\s+autom[^\s)]*tico\s+por\s+GPS/gi, 'Traslado automático por GPS');
+        t = t.replace(/(\bsalida\s+\d{1,2}:\d{2})\s*[^0-9A-Za-z\s)]+\s*(entrada\s+\d{1,2}:\d{2})/gi, '$1 → $2');
+        t = t.replace(/Ã¡/g, 'á').replace(/Ã©/g, 'é').replace(/Ã­/g, 'í').replace(/Ã³/g, 'ó').replace(/Ãº/g, 'ú').replace(/Ã±/g, 'ñ').replace(/â†’/g, '→').replace(/\uFFFD/g, '');
+        return t;
+    };
     let rows = [], cutsList = [], busy = false, started = false, gpsPreview = null;
     const PAGE_SIZE = 15, CUTS_INITIAL_SHOW = 10;
     let openPage = 1, cutsVisibleCount = CUTS_INITIAL_SHOW;
@@ -102,7 +111,7 @@
             '<td>' + dmy(x.work_date) + '<span class="tr-sub">' + (x.source === 'gps' ? 'GPS' : 'Manual') + '</span></td>' +
             '<td><b>' + esc(x.employee_name) + '</b>' + (x.employee_role ? '<span class="tr-sub">' + esc(x.employee_role) + '</span>' : '') + '</td>' +
             '<td>' + esc(x.from_client_name || '—') + ' → ' + esc(x.to_client_name || '—') + '</td>' +
-            '<td>' + esc(x.reason || '—') + (x.reject_reason ? '<span class="tr-sub">Rechazo: ' + esc(x.reject_reason) + '</span>' : '') + '</td>' +
+            '<td>' + esc(cleanReason(x.reason)) + (x.reject_reason ? '<span class="tr-sub">Rechazo: ' + esc(cleanReason(x.reject_reason)) + '</span>' : '') + '</td>' +
             '<td class="num">' + money(x.amount) + (x.rate_source ? '<span class="tr-sub" style="font-weight:600">' + esc(src[x.rate_source] || '') + '</span>' : '') + '</td>' +
             '<td><span class="tr-st ' + (cls[x.status] || 'a') + '">' + esc(x.status || 'Aprobado') + '</span>' + (effectiveCutId ? '<span class="tr-sub"><i class="fa-solid fa-lock"></i> En corte</span>' : '') + '</td>' +
             '<td>' + (!effectiveCutId && x.status === 'Pendiente'
@@ -777,7 +786,7 @@
             return '<details class="trd-tech"><summary><b>' + docNoDe(tc.consecutive) + '</b><span>' + esc(tc.name) + ' · ' + esc(cargoDe(tc.role)) + '</span><span class="sp"></span><span>' + esc(mesesDe(tc.rows)) + '</span><span>' + tc.rows.length + ' traslado(s)</span><b>' + money(total) + '</b>' +
                 '<button type="button" class="oc-mini" onclick="event.preventDefault();event.stopPropagation();trCutPDF(\'' + esc(cut.id) + '\',\'\',\'' + esc(tc.id) + '\')"><i class="fa-solid fa-file-pdf"></i> PDF</button></summary>' +
                 '<div style="overflow-x:auto"><table class="trd-tbl"><thead><tr><th>Fecha</th><th>Origen</th><th>Destino</th><th>Motivo</th><th>Fuente</th><th class="r">Valor</th></tr></thead><tbody>' +
-                tc.rows.map(x => '<tr><td>' + dmy(x.work_date) + '</td><td>' + esc(x.from_client_name || '—') + '</td><td>' + esc(x.to_client_name || '—') + '</td><td>' + esc(x.reason || '—') + '</td><td>' + (x.source === 'gps' ? 'GPS' : 'Manual') + '</td><td class="r"><b>' + money(x.amount) + '</b></td></tr>').join('') +
+                tc.rows.map(x => '<tr><td>' + dmy(x.work_date) + '</td><td>' + esc(x.from_client_name || '—') + '</td><td>' + esc(x.to_client_name || '—') + '</td><td>' + esc(cleanReason(x.reason)) + '</td><td>' + (x.source === 'gps' ? 'GPS' : 'Manual') + '</td><td class="r"><b>' + money(x.amount) + '</b></td></tr>').join('') +
                 '</tbody></table></div></details>';
         }).join('');
         body.innerHTML = h;
