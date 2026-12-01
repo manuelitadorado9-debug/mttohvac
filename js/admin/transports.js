@@ -7,7 +7,13 @@
     const money = n => '$ ' + _fmtN(Math.round(Number(n) || 0));
     const dmy = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : '—'; };
     const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    let rows = [], busy = false, started = false, gpsPreview = null;
+    let rows = [], cutsList = [], busy = false, started = false, gpsPreview = null;
+    const PAGE_SIZE = 15, CUTS_INITIAL_SHOW = 10;
+    let openPage = 1, cutsVisibleCount = CUTS_INITIAL_SHOW;
+    const expandedCuts = new Set();
+    let cutDetailsCache = Object.create(null);
+    let cutPages = Object.create(null);
+    let cutLoading = Object.create(null);
 
     async function rpc(fn, body) {
         try {
@@ -23,7 +29,7 @@
         } catch (e) { return { ok: false, msg: 'Sin conexión.' }; }
     }
     const auth = () => window.opsAuth();
-    const isAdmin = () => { const u = me(); return !!(u && u.role === 'ADMIN'); };
+    const isAdmin = () => { const u = me(); return !!(u && u.role === 'ADMIN' && (typeof isUserActive !== 'function' || isUserActive(u))); };
 
     window.trInit = function () {
         if (!started) { started = true; const t = new Date(), f = new Date(); f.setDate(f.getDate() - 30); q('tr-from').value = iso(f); q('tr-to').value = iso(t); }
@@ -31,42 +37,268 @@
         trLoad();
     };
 
+    function ensureCutsAccordionHost() {
+        let host = q('tr-cuts-accordion');
+        if (!host) {
+            const listEl = q('tr-list');
+            if (!listEl || !listEl.parentNode) return null;
+            host = document.createElement('div');
+            host.id = 'tr-cuts-accordion';
+            host.className = 'tr-cuts-section';
+            listEl.insertAdjacentElement('afterend', host);
+        }
+        return host;
+    }
+
+    function resetCutsAccordionCache() {
+        expandedCuts.clear();
+        cutDetailsCache = Object.create(null);
+        cutPages = Object.create(null);
+        cutLoading = Object.create(null);
+    }
+
     window.trLoad = async function () {
         const box = q('tr-list'); if (!box) return;
-        if (!isAdmin()) { box.innerHTML = '<div class="oc-empty">Solo el administrador puede ver los transportes.</div>'; return; }
+        const accHost = ensureCutsAccordionHost();
+        if (!isAdmin()) {
+            box.innerHTML = '<div class="oc-empty">Solo el administrador puede ver los transportes.</div>';
+            if (accHost) accHost.innerHTML = '';
+            return;
+        }
         box.innerHTML = '<div class="oc-empty">Cargando…</div>';
-        const r = await rpc('ops_transfer_list', Object.assign(auth(), { p_from: q('tr-from').value || null, p_to: q('tr-to').value || null, p_status: q('tr-status').value || null }));
-        if (!r.ok) { rows = []; box.innerHTML = '<div class="oc-err">' + esc(r.msg) + '</div>'; q('tr-kpis').innerHTML = ''; return; }
-        rows = Array.isArray(r.data) ? r.data : []; render();
+        if (accHost && !cutsList.length) accHost.innerHTML = '';
+        resetCutsAccordionCache();
+        openPage = 1;
+
+        const [r, rCuts] = await Promise.all([
+            rpc('ops_transfer_list', Object.assign(auth(), { p_from: q('tr-from').value || null, p_to: q('tr-to').value || null, p_status: q('tr-status').value || null })),
+            rpc('ops_cut_list', auth())
+        ]);
+        if (!r.ok) {
+            rows = [];
+            box.innerHTML = '<div class="oc-err">' + esc(r.msg) + '</div>';
+            q('tr-kpis').innerHTML = '';
+        } else {
+            const allRows = Array.isArray(r.data) ? r.data : [];
+            // En la vista general solo se muestran los traslados que aún NO están incluidos en ningún corte.
+            rows = allRows.filter(x => x && !x.cut_id);
+            render();
+        }
+        if (rCuts.ok && rCuts.data) {
+            cutDays = rCuts.data.cut_days || cutDays;
+            cutsList = Array.isArray(rCuts.data.cuts) ? rCuts.data.cuts : [];
+        }
+        renderCutsAccordion();
     };
+
+    function renderTransferRow(x, cutId) {
+        const cls = { Pendiente: 'p', Aprobado: 'a', Rechazado: 'r' };
+        const src = { general: 'Tarifa general', especial: 'Tarifa especial', manual: 'Valor manual' };
+        const effectiveCutId = cutId || x.cut_id || '';
+        const dblAttr = x.status === 'Aprobado'
+            ? ' class="tr-row-manage" title="Doble clic para devolver a evaluación o eliminar" ondblclick="trRowDbl(\'' + esc(x.id) + '\',\'' + esc(effectiveCutId) + '\')"'
+            : '';
+        return '<tr' + dblAttr + '>' +
+            '<td>' + dmy(x.work_date) + '<span class="tr-sub">' + (x.source === 'gps' ? 'GPS' : 'Manual') + '</span></td>' +
+            '<td><b>' + esc(x.employee_name) + '</b>' + (x.employee_role ? '<span class="tr-sub">' + esc(x.employee_role) + '</span>' : '') + '</td>' +
+            '<td>' + esc(x.from_client_name || '—') + ' → ' + esc(x.to_client_name || '—') + '</td>' +
+            '<td>' + esc(x.reason || '—') + (x.reject_reason ? '<span class="tr-sub">Rechazo: ' + esc(x.reject_reason) + '</span>' : '') + '</td>' +
+            '<td class="num">' + money(x.amount) + (x.rate_source ? '<span class="tr-sub" style="font-weight:600">' + esc(src[x.rate_source] || '') + '</span>' : '') + '</td>' +
+            '<td><span class="tr-st ' + (cls[x.status] || 'a') + '">' + esc(x.status || 'Aprobado') + '</span>' + (effectiveCutId ? '<span class="tr-sub"><i class="fa-solid fa-lock"></i> En corte</span>' : '') + '</td>' +
+            '<td>' + (!effectiveCutId && x.status === 'Pendiente'
+                ? '<div class="tr-act"><button type="button" class="ok" onclick="trDecide(\'' + esc(x.id) + '\',\'Aprobado\')">Aprobar</button><button type="button" class="no" onclick="trDecide(\'' + esc(x.id) + '\',\'Rechazado\')">Rechazar</button></div>'
+                : '') + '</td></tr>';
+    }
+
+    function renderPagerHtml(page, totalItems, pageSize, onPrevExpr, onNextExpr, label) {
+        const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+        const from = totalItems ? ((page - 1) * pageSize + 1) : 0;
+        const to = Math.min(page * pageSize, totalItems);
+        return '<div class="tr-pager">' +
+            '<span class="tr-pager-meta">Mostrando ' + from + '–' + to + ' de ' + totalItems + ' ' + label + '</span>' +
+            '<div class="tr-pager-ctrl">' +
+            '<button type="button" class="tr-pager-btn" ' + (page <= 1 ? 'disabled ' : '') + 'onclick="' + onPrevExpr + '"><i class="fa-solid fa-chevron-left"></i> Anterior</button>' +
+            '<span class="tr-pager-page">Página ' + page + ' / ' + totalPages + '</span>' +
+            '<button type="button" class="tr-pager-btn" ' + (page >= totalPages ? 'disabled ' : '') + 'onclick="' + onNextExpr + '">Siguiente <i class="fa-solid fa-chevron-right"></i></button>' +
+            '</div></div>';
+    }
 
     function render() {
         const sum = st => rows.filter(x => x.status === st).reduce((a, x) => a + Number(x.amount || 0), 0);
         const cnt = st => rows.filter(x => x.status === st).length;
         q('tr-kpis').innerHTML =
-            '<div class="tr-kpi"><span>Pendientes</span><b>' + cnt('Pendiente') + '</b></div>' +
+            '<div class="tr-kpi"><span>Pendientes (sin corte)</span><b>' + cnt('Pendiente') + '</b></div>' +
             '<div class="tr-kpi"><span>Valor pendiente</span><b>' + money(sum('Pendiente')) + '</b></div>' +
-            '<div class="tr-kpi"><span>Aprobados</span><b>' + money(sum('Aprobado')) + '</b></div>' +
+            '<div class="tr-kpi"><span>Aprobados (sin corte)</span><b>' + money(sum('Aprobado')) + '</b></div>' +
             '<div class="tr-kpi"><span>Rechazados</span><b>' + cnt('Rechazado') + '</b></div>';
-        if (!rows.length) { q('tr-list').innerHTML = '<div class="oc-empty">No hay traslados con estos filtros.</div>'; return; }
-        const cls = { Pendiente: 'p', Aprobado: 'a', Rechazado: 'r' };
-        const src = { general: 'Tarifa general', especial: 'Tarifa especial', manual: 'Valor manual' };
-        q('tr-list').innerHTML = '<table class="tr-table"><thead><tr><th>Fecha</th><th>Empleado</th><th>Origen → Destino</th><th>Motivo</th><th style="text-align:right">Valor</th><th>Estado</th><th></th></tr></thead><tbody>' +
-            rows.map(x => '<tr' + (x.status === 'Aprobado' ? ' class="tr-row-manage" title="Doble clic para devolver a evaluación o eliminar" ondblclick="trRowDbl(\'' + esc(x.id) + '\')"' : '') + '><td>' + dmy(x.work_date) + '<span class="tr-sub">' + (x.source === 'gps' ? 'GPS' : 'Manual') + '</span></td>' +
-                '<td><b>' + esc(x.employee_name) + '</b>' + (x.employee_role ? '<span class="tr-sub">' + esc(x.employee_role) + '</span>' : '') + '</td>' +
-                '<td>' + esc(x.from_client_name || '—') + ' → ' + esc(x.to_client_name || '—') + '</td>' +
-                '<td>' + esc(x.reason || '—') + (x.reject_reason ? '<span class="tr-sub">Rechazo: ' + esc(x.reject_reason) + '</span>' : '') + '</td>' +
-                '<td class="num">' + money(x.amount) + '<span class="tr-sub" style="font-weight:600">' + esc(src[x.rate_source] || '') + '</span></td>' +
-                '<td><span class="tr-st ' + cls[x.status] + '">' + esc(x.status) + '</span>' + (x.cut_id ? '<span class="tr-sub"><i class="fa-solid fa-lock"></i> En corte</span>' : '') + '</td>' +
-                '<td>' + (x.status === 'Pendiente' ? '<div class="tr-act"><button type="button" class="ok" onclick="trDecide(\'' + esc(x.id) + '\',\'Aprobado\')">Aprobar</button><button type="button" class="no" onclick="trDecide(\'' + esc(x.id) + '\',\'Rechazado\')">Rechazar</button></div>' : '') + '</td></tr>').join('') +
-            '</tbody></table>';
+
+        const header = '<div class="tr-section-bar">' +
+            '<div class="tr-section-title"><i class="fa-solid fa-route"></i> Traslados sin corte <span class="tr-count-pill">' + rows.length + '</span></div>' +
+            '<span class="tr-section-hint">Solo se muestran traslados pendientes de incluir en un corte.</span>' +
+            '</div>';
+
+        if (!rows.length) {
+            q('tr-list').innerHTML = header + '<div class="oc-empty">No hay traslados sin corte con estos filtros. Los traslados ya cortados están disponibles en los cortes desplegables de abajo.</div>';
+            return;
+        }
+        const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+        openPage = Math.min(Math.max(1, openPage), totalPages);
+        const start = (openPage - 1) * PAGE_SIZE;
+        const pageRows = rows.slice(start, start + PAGE_SIZE);
+
+        const tableHtml = '<div class="overflow-x-auto"><table class="tr-table"><thead><tr><th>Fecha</th><th>Empleado</th><th>Origen → Destino</th><th>Motivo</th><th style="text-align:right">Valor</th><th>Estado</th><th></th></tr></thead><tbody>' +
+            pageRows.map(x => renderTransferRow(x, '')).join('') +
+            '</tbody></table></div>';
+
+        const pagerHtml = rows.length > PAGE_SIZE
+            ? renderPagerHtml(openPage, rows.length, PAGE_SIZE, 'trGoPage(' + (openPage - 1) + ')', 'trGoPage(' + (openPage + 1) + ')', 'traslados sin corte')
+            : '';
+
+        q('tr-list').innerHTML = header + tableHtml + pagerHtml;
     }
 
-    window.trRowDbl = function (id) {
-        const x = rows.find(r => String(r.id) === String(id));
+    window.trGoPage = function (p) {
+        const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+        openPage = Math.min(Math.max(1, Number(p) || 1), totalPages);
+        render();
+        const el = q('tr-list');
+        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+
+    function renderCutsAccordion() {
+        const host = ensureCutsAccordionHost();
+        if (!host) return;
+        if (!cutsList.length) {
+            host.innerHTML = '';
+            return;
+        }
+        const visibleCuts = cutsList.slice(0, cutsVisibleCount);
+        const itemsHtml = visibleCuts.map(c => {
+            const cutId = String(c.id);
+            const isOpen = expandedCuts.has(cutId);
+            const cons = (c.cons_from != null && c.cons_to != null)
+                ? ' · LT-' + String(c.cons_from).padStart(4, '0') + (c.cons_to !== c.cons_from ? ' a LT-' + String(c.cons_to).padStart(4, '0') : '')
+                : '';
+            const lbl = esc(dmy(c.period_start)) + ' – ' + esc(dmy(c.period_end));
+            const statusClass = c.status === 'pagado' ? 'ok' : 'sch';
+            const statusText = c.status === 'pagado' ? 'Pagado' : 'Cerrado';
+
+            let bodyHtml = '';
+            if (isOpen) {
+                if (cutLoading[cutId]) {
+                    bodyHtml = '<div class="tr-cut-acc-body"><div class="oc-empty">Cargando traslados del corte…</div></div>';
+                } else {
+                    const cached = cutDetailsCache[cutId];
+                    if (!cached || cached.err) {
+                        bodyHtml = '<div class="tr-cut-acc-body"><div class="oc-err">' + esc((cached && cached.err) || 'No se pudo cargar el detalle del corte.') + '</div></div>';
+                    } else {
+                        const cutRows = Array.isArray(cached.rows) ? cached.rows : [];
+                        const totalCutPages = Math.max(1, Math.ceil(cutRows.length / PAGE_SIZE));
+                        const curPage = Math.min(Math.max(1, cutPages[cutId] || 1), totalCutPages);
+                        cutPages[cutId] = curPage;
+                        const slice = cutRows.slice((curPage - 1) * PAGE_SIZE, curPage * PAGE_SIZE);
+                        const tbl = cutRows.length
+                            ? '<div class="overflow-x-auto"><table class="tr-table"><thead><tr><th>Fecha</th><th>Empleado</th><th>Origen → Destino</th><th>Motivo</th><th style="text-align:right">Valor</th><th>Estado</th><th></th></tr></thead><tbody>' +
+                              slice.map(x => renderTransferRow(x, cutId)).join('') + '</tbody></table></div>'
+                            : '<div class="oc-empty">Este corte no contiene traslados.</div>';
+                        const pg = cutRows.length > PAGE_SIZE
+                            ? renderPagerHtml(curPage, cutRows.length, PAGE_SIZE,
+                                'trCutGoPage(\'' + esc(cutId) + '\',' + (curPage - 1) + ')',
+                                'trCutGoPage(\'' + esc(cutId) + '\',' + (curPage + 1) + ')',
+                                'traslados en este corte')
+                            : '';
+                        bodyHtml = '<div class="tr-cut-acc-body">' + tbl + pg + '</div>';
+                    }
+                }
+            }
+
+            return '<div class="tr-cut-acc' + (isOpen ? ' is-open' : '') + '">' +
+                '<div class="tr-cut-acc-head" role="button" tabindex="0" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="trToggleCut(\'' + esc(cutId) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();trToggleCut(\'' + esc(cutId) + '\');}">' +
+                '<div class="tr-cut-acc-left">' +
+                '<span class="tr-cut-chev"><i class="fa-solid fa-chevron-right"></i></span>' +
+                '<div class="tr-cut-acc-info">' +
+                '<div class="tr-cut-acc-title"><span>Corte ' + dmy(c.period_start) + ' → ' + dmy(c.period_end) + '</span>' +
+                '<span class="oc-badge ' + statusClass + '">' + statusText + '</span></div>' +
+                '<div class="tr-cut-acc-meta">' + c.n + ' traslado(s)' + (c.techs ? ' · ' + c.techs + ' técnico(s)' : '') + cons +
+                (c.closed_at ? ' · Cerrado ' + dmy(c.closed_at) : '') +
+                (c.status === 'pagado' && c.paid_at ? ' · Pagado ' + dmy(c.paid_at) : '') +
+                (c.note ? ' · ' + esc(c.note) : '') + '</div>' +
+                '</div></div>' +
+                '<div class="tr-cut-acc-right">' +
+                '<span class="tr-cut-acc-total">' + money(c.total) + '</span>' +
+                '<div class="tr-cut-acc-btns" onclick="event.stopPropagation()">' +
+                '<button type="button" class="oc-mini" onclick="trCutOpenDetail(\'' + esc(cutId) + '\')"><i class="fa-solid fa-eye"></i> Detalle</button>' +
+                '<button type="button" class="oc-mini tr-pdf-btn" onclick="trCutPDF(\'' + esc(cutId) + '\',\'' + lbl + '\')"><i class="fa-solid fa-file-pdf"></i> PDF</button>' +
+                (c.status === 'cerrado' ? '<button type="button" class="oc-mini" onclick="trCutRevert(\'' + esc(cutId) + '\')">Revertir</button>' : '') +
+                '</div></div></div>' +
+                bodyHtml +
+                '</div>';
+        }).join('');
+
+        const moreHtml = cutsList.length > cutsVisibleCount
+            ? '<div class="tr-cuts-more"><button type="button" class="tr-pager-btn" onclick="trShowMoreCuts()">Ver más cortes (' + (cutsList.length - cutsVisibleCount) + ' restantes)</button></div>'
+            : '';
+
+        host.innerHTML = '<div class="tr-cuts-head-bar">' +
+            '<div class="tr-section-title"><i class="fa-solid fa-layer-group"></i> Cortes anteriores <span class="tr-count-pill">' + cutsList.length + '</span></div>' +
+            '<span class="tr-section-hint">Toca un corte para desplegar y consultar sus traslados.</span>' +
+            '</div>' +
+            '<div class="tr-cuts-acc-list">' + itemsHtml + '</div>' +
+            moreHtml;
+    }
+
+    window.trToggleCut = async function (cutId) {
+        const id = String(cutId);
+        if (expandedCuts.has(id)) {
+            expandedCuts.delete(id);
+            renderCutsAccordion();
+            return;
+        }
+        expandedCuts.add(id);
+        if (!cutDetailsCache[id] && !cutLoading[id]) {
+            cutLoading[id] = true;
+            renderCutsAccordion();
+            try {
+                const r = await rpc('ops_tr_cut_detail', Object.assign(auth(), { p_cut_id: id }));
+                if (!r.ok) {
+                    cutDetailsCache[id] = { err: r.msg || 'No se pudo cargar el detalle del corte.' };
+                } else {
+                    const d = r.data || {};
+                    const cutRows = Array.isArray(d.rows) ? d.rows.slice().sort((a, b) => String(b.work_date || '').localeCompare(String(a.work_date || '')) || String(a.employee_name || '').localeCompare(String(b.employee_name || ''), 'es')) : [];
+                    cutDetailsCache[id] = { cut: d.cut || {}, rows: cutRows };
+                    cutPages[id] = 1;
+                }
+            } finally {
+                delete cutLoading[id];
+            }
+        }
+        renderCutsAccordion();
+    };
+
+    window.trCutGoPage = function (cutId, p) {
+        const id = String(cutId);
+        const cached = cutDetailsCache[id];
+        const total = cached && Array.isArray(cached.rows) ? cached.rows.length : 0;
+        const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+        cutPages[id] = Math.min(Math.max(1, Number(p) || 1), totalPages);
+        renderCutsAccordion();
+    };
+
+    window.trShowMoreCuts = function () {
+        cutsVisibleCount += CUTS_INITIAL_SHOW;
+        renderCutsAccordion();
+    };
+
+    window.trRowDbl = function (id, cutId) {
+        let x = rows.find(r => String(r.id) === String(id));
+        let resolvedCutId = x ? x.cut_id : (cutId || null);
+        if (!x && cutId && cutDetailsCache[String(cutId)] && Array.isArray(cutDetailsCache[String(cutId)].rows)) {
+            x = cutDetailsCache[String(cutId)].rows.find(r => String(r.id) === String(id));
+            resolvedCutId = cutId;
+        }
         if (!x || x.status !== 'Aprobado') return;
         if (typeof window.opsRecordManageOpen === 'function') {
-            window.opsRecordManageOpen('transport', x.id, x.employee_name + ' · ' + dmy(x.work_date) + ' · ' + (x.from_client_name || '—') + ' → ' + (x.to_client_name || '—'), x.cut_id);
+            window.opsRecordManageOpen('transport', x.id, x.employee_name + ' · ' + dmy(x.work_date) + ' · ' + (x.from_client_name || '—') + ' → ' + (x.to_client_name || '—'), resolvedCutId);
         }
     };
 
@@ -562,6 +794,7 @@
             showToast('Corte marcado como pagado.');
         } finally { busy = false; }
         await trCutsLoad(false);
+        await trLoad();
         trCutOpenDetail(cutId);
     };
 
