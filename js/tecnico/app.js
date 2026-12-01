@@ -2583,7 +2583,7 @@ async function authPedirNuevaClave() {
                     ${isRevisionOrder
                         ? `<div style="font-size:11px;color:var(--muted);margin-bottom:10px;">Estado de revisión: <strong style="color:var(--text);">${status === 'done' ? 'Completada' : (status === 'progress' ? 'En progreso' : 'Pendiente por revisar')}</strong></div>`
                         : `<div style="font-size:11px;color:var(--muted);margin-bottom:10px;">Avance del equipo: <strong style="color:var(--text);">${getTechChecklistMetrics(eq, exec, orderRoutineType).done}/${getTechChecklistMetrics(eq, exec, orderRoutineType).total}</strong> (${getTechChecklistMetrics(eq, exec, orderRoutineType).percent}%)</div>
-                           ${getTechChecklistMetrics(eq, exec, orderRoutineType).missing.length ? `<p class="e-note"><strong>Ítems pendientes:</strong> ${esc(getTechChecklistMetrics(eq, exec, orderRoutineType).missing.join(' · '))}</p>` : ''}
+                           ${getTechChecklistMetrics(eq, exec, orderRoutineType).missing.length ? `<p class="e-note"><strong>Ítems pendientes:</strong> ${esc(getTechChecklistMetrics(eq, exec, orderRoutineType).missing.join(' · '))}</p>` : ''}`}
                     ${corr ? `<p class="e-note"><strong>Novedad:</strong> ${esc(exec.correctiveDesc || 'Sin descripción')}</p>` : ''}
                     <button onclick="openEquipmentExecutionModal('${String(order.id).replace(/'/g, '&#39;')}', '${String(eqId).replace(/'/g, '&#39;')}')" class="btn ${status === 'done' ? 'btn-ghost' : 'btn-primary'} btn-lg btn-block">
                         ${status === 'done' ? '<i class="fa-solid fa-pen"></i> Editar intervención' : '<i class="fa-solid fa-play"></i> Intervenir'}
