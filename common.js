@@ -815,4 +815,33 @@
     if (document.readyState === 'loading') addEventListener('DOMContentLoaded', mountInstall); else mountInstall();
   });
   addEventListener('appinstalled', () => { const b = document.getElementById('hvac-install-chip'); if (b) b.remove(); });
+
+  // =========================================================================
+  //  ESTADO ACTIVO / INACTIVO DE USUARIOS (compatibilidad: sin `active` = activo)
+  // =========================================================================
+  window.isUserActive = function (u) {
+    if (!u || typeof u !== 'object') return false;
+    if (u.active === false || u.active === 0) return false;
+    if (typeof u.active === 'string') {
+      const s = u.active.trim().toLowerCase();
+      if (['false', '0', 'no', 'inactivo', 'inactive', 'desactivado', 'disabled'].includes(s)) return false;
+    }
+    return true;
+  };
+  window.getActiveUsers = function (list) {
+    return Array.isArray(list) ? list.filter(window.isUserActive) : [];
+  };
+  window.getInactiveUsers = function (list) {
+    return Array.isArray(list) ? list.filter(u => u && typeof u === 'object' && !window.isUserActive(u)) : [];
+  };
+  window.formatUserDeactivatedAt = function (iso) {
+    if (!iso) return '—';
+    try {
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return String(iso);
+      return d.toLocaleString('es-CO', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    } catch (_) {
+      return String(iso);
+    }
+  };
 })(window);

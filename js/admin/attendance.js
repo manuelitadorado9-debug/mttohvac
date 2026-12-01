@@ -8,7 +8,7 @@ function attInit() {
     if (!t.value) t.value = today;
     const ts = document.getElementById('att-f-tech'), cs = document.getElementById('att-f-client');
     const pt = ts.value, pc = cs.value;
-    ts.innerHTML = '<option value="">Todos</option>' + systemUsers.filter(u => u.role !== 'ADMIN').map(u => `<option value="${esc(u.name)}">${esc(u.name)}</option>`).join('');
+    ts.innerHTML = '<option value="">Todos</option>' + systemUsers.filter(u => u.role !== 'ADMIN' && (typeof isUserActive !== 'function' || isUserActive(u))).map(u => `<option value="${esc(u.name)}">${esc(u.name)}</option>`).join('');
     cs.innerHTML = '<option value="">Todas</option>' + getSortedUniqueClientNames(clientsCatalog.map(c => c.name)).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
     ts.value = pt; cs.value = pc;
     if (!attRows.length) attLoad();

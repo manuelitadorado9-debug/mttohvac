@@ -221,6 +221,7 @@
         let AFC_HEADER_IMG = ''; // se carga desde Supabase Storage (common.js)
         let AFC_FOOTER_IMG = ''; // se carga desde Supabase Storage (common.js)
         let systemUsers = [];
+        const isActiveUserRecord = u => (typeof isUserActive === 'function') ? isUserActive(u) : !!(u && u.active !== false);
         let equipmentCatalog = [];
         let workOrders = [];
         let clientsCatalog = [];
@@ -1496,7 +1497,7 @@ async function authPedirNuevaClave() {
                 hvac_equipments: { get: () => equipmentCatalog, set: v => { equipmentCatalog = v; }, bk: 'HVAC_EQUIPMENTS_BACKUP', key: e => e.id || e.code, save: cloudSaveEquipment, del: cloudDeleteEquipment },
                 hvac_orders: { get: () => workOrders, set: v => { workOrders = v; }, bk: 'HVAC_ORDERS_BACKUP', key: o => o.id, save: cloudSaveOrder, del: cloudDeleteOrder },
                 hvac_clients: { get: () => clientsCatalog, set: v => { clientsCatalog = v; }, bk: 'HVAC_CLIENTS_BACKUP', key: c => c.id, save: cloudSaveClient, del: cloudDeleteClient },
-                hvac_users: { get: () => systemUsers, set: v => { systemUsers = v; }, bk: 'HVAC_TECH_USERS_BACKUP', key: u => u.id, save: cloudSaveUser, del: cloudDeleteUser }
+                hvac_users: { get: () => systemUsers, set: v => { systemUsers = v; }, bk: 'HVAC_TECH_USERS_BACKUP', key: u => u.id, save: cloudSaveUser, del: null }
             };
             box.forEach(entry => {
                 if (cloudCtl.queues[entry.table + ':' + entry.id]) return; // ya se está enviando
@@ -1511,6 +1512,12 @@ async function authPedirNuevaClave() {
                 }
                 const local = entry.payload || null;
                 if (!local) { cloudOutboxClear(entry.table, entry.id); return; }
+                const existingCloud = c.get().find(same);
+                if (entry.table === 'hvac_users' && existingCloud && !isActiveUserRecord(existingCloud)) {
+                    // Una copia local pendiente (p. ej. cambio de clave) nunca debe reactivar un usuario desactivado en la nube.
+                    cloudOutboxClear(entry.table, entry.id);
+                    return;
+                }
                 const arr = c.get().filter(r => !same(r));
                 arr.push(local);
                 c.set(arr);
@@ -1715,6 +1722,7 @@ async function authPedirNuevaClave() {
         function orderTechs(o) { return (o && Array.isArray(o.technicians) && o.technicians.length) ? o.technicians : (o && o.technician ? [o.technician] : []); }
         function techMatches(o, u) {
             if (!u) return true;
+            if (!u || !isActiveUserRecord(u)) return false;
             const mine = [u.name, u.username].filter(Boolean).map(s => String(s).trim().toLowerCase());
             return orderTechs(o).some(x => mine.includes(String(x).trim().toLowerCase()));
         }
@@ -2056,6 +2064,16 @@ async function authPedirNuevaClave() {
                 }
                 if (Array.isArray(usrData) && usrData.length > 0) systemUsers = usrData.map(r => r.payload).filter(Boolean);
                 techStripAdminUsers();
+                try { localStorage.setItem('HVAC_TECH_USERS_BACKUP', JSON.stringify(systemUsers)); } catch (_) {}
+
+                // Si el técnico conectado fue desactivado en Supabase, cerrar sesión inmediatamente y ocultar rutinas.
+                if (activeUser || sessionAuthenticated) {
+                    const currentTech = systemUsers.find(u => String(u.id) === String(activeUser));
+                    if (currentTech && !isActiveUserRecord(currentTech)) {
+                        handleTechAccountDeactivated();
+                        return;
+                    }
+                }
 
                 // Rutinas del técnico (solo las suyas y activas)
                 const myOrders = await fetchMyActiveOrders({ force: navigator.onLine !== false || !!forceSync });
@@ -2129,8 +2147,9 @@ async function authPedirNuevaClave() {
                 return entry.promise;
             };
             window.addEventListener('online', () => {
+                try { egressSet('users', ''); } catch (_) {}
                 cloudFlushOutbox();
-                window.loadAllCloudData(false);
+                window.loadAllCloudData(true);
             });
             window.addEventListener('DOMContentLoaded', () => {
                 const problem = cloudKeyProblem();
@@ -2154,9 +2173,32 @@ async function authPedirNuevaClave() {
             try { localStorage.removeItem('HVAC_ACTIVE_USER_TECH'); } catch (_) {}
         }
 
+        function handleTechAccountDeactivated() {
+            clearStoredAuthSession();
+            workOrders = [];
+            try { syncTechUser(); } catch (_) {}
+            const container = document.getElementById('tech-orders-container');
+            if (container) container.innerHTML = '';
+            const loginScreen = document.getElementById('app-login-screen');
+            if (loginScreen) loginScreen.classList.remove('hidden');
+            const pwdInput = document.getElementById('login-password');
+            if (pwdInput) pwdInput.value = '';
+            const errorBox = document.getElementById('login-error-msg');
+            const errorText = document.getElementById('login-error-text');
+            if (errorBox && errorText) {
+                errorText.innerText = 'Tu cuenta ha sido desactivada. Contacta al administrador.';
+                errorBox.classList.remove('hidden');
+            }
+            try { showToast('Tu cuenta ha sido desactivada.', 'error'); } catch (_) {}
+        }
+
         function restoreActiveSession() {
             if (sessionAuthenticated) {
                 const currentUser = systemUsers.find(u => String(u.id) === String(activeUser));
+                if (currentUser && !isActiveUserRecord(currentUser)) {
+                    handleTechAccountDeactivated();
+                    return false;
+                }
                 if (currentUser && currentUser.role !== 'ADMIN' && (!activeSessionRole || currentUser.role === activeSessionRole) &&
                     activeSessionExpiresAt > Date.now()) return true;
                 clearStoredAuthSession();
@@ -2180,6 +2222,10 @@ async function authPedirNuevaClave() {
                 const user = systemUsers.find(u =>
                     String(u.id) === String(userId) && u.role === savedSession.role
                 );
+                if (user && !isActiveUserRecord(user)) {
+                    handleTechAccountDeactivated();
+                    return false;
+                }
                 if (!user || user.role === 'ADMIN' || !Number.isFinite(expiresAt) || expiresAt <= Date.now() ||
                     (legacyUserId && String(legacyUserId) !== String(userId))) {
                     clearStoredAuthSession();
@@ -2224,12 +2270,27 @@ async function authPedirNuevaClave() {
             const mostrarError = msg => { errorBox.classList.remove('hidden'); errorText.innerText = msg; };
 
             if (authBloqueado()) return mostrarError('Demasiados intentos fallidos. Espera 30 segundos e inténtalo de nuevo.');
+            if (navigator.onLine !== false) {
+                try {
+                    const freshUsers = await supabaseFetch('hvac_users?select=payload&payload->>role=neq.ADMIN', 'GET', null, null, { quiet: true })
+                        || await supabaseFetch('hvac_users?select=payload', 'GET');
+                    if (Array.isArray(freshUsers) && freshUsers.length > 0) {
+                        systemUsers = freshUsers.map(r => r.payload).filter(Boolean);
+                        techStripAdminUsers();
+                        egressSet('users', JSON.stringify(freshUsers));
+                        try { localStorage.setItem('HVAC_TECH_USERS_BACKUP', JSON.stringify(systemUsers)); } catch (_) {}
+                    }
+                } catch (e) { console.warn('[Login] Usando respaldo local de usuarios:', e); }
+            }
             if (!systemUsers.length) {
                 loadAllCloudData(true);
                 return mostrarError('Primer ingreso: conéctate a internet para descargar los usuarios e inténtalo de nuevo.');
             }
 
             const matchedUser = systemUsers.find(u => u.username && u.username.toLowerCase() === usernameInput);
+            if (matchedUser && !isActiveUserRecord(matchedUser)) {
+                return mostrarError('Tu cuenta ha sido desactivada. Contacta al administrador.');
+            }
             const check = await authRevisarClave(matchedUser, passwordInput);
             if (check.changed) authGuardarUsuario(matchedUser, 'HVAC_TECH_USERS_BACKUP');
             if (!check.ok) { authFallo(); return mostrarError('Usuario o contraseña incorrectos.'); }
@@ -2412,7 +2473,11 @@ async function authPedirNuevaClave() {
         function renderTechAgenda() {
             const container = document.getElementById('tech-orders-container');
             if (!container) return;
-            const u = systemUsers.find(x => x.id === activeUser);
+            const u = systemUsers.find(x => String(x.id) === String(activeUser));
+            if (!u || !isActiveUserRecord(u)) {
+                container.innerHTML = '';
+                return;
+            }
             const myOrders = workOrders.filter(o => {
                 if (!isPreventiveOrder(o) || !techMatches(o, u)) return false;
                 const effective = techEffectiveStatus(o);

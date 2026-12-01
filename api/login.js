@@ -46,6 +46,13 @@ export default async function handler(req, res) {
     const row  = users[0];
     const user = row.payload;
 
+    // 1b. Bloquear acceso a usuarios desactivados (active === false)
+    const userInactive = !user || user.active === false || user.active === 0 ||
+      (typeof user.active === 'string' && ['false', '0', 'no', 'inactivo', 'inactive', 'desactivado', 'disabled'].includes(user.active.trim().toLowerCase()));
+    if (userInactive) {
+      return res.status(200).json({ ok: false, error: 'Tu cuenta ha sido desactivada. Contacta al administrador.' });
+    }
+
     // 2. Leer hash desde tabla privada
     const secretRes = await fetch(
       `${SUPABASE_URL}/rest/v1/hvac_user_secrets?select=password_hash&user_id=eq.${encodeURIComponent(row.id)}`,

@@ -4,7 +4,7 @@
     const q = id => document.getElementById(id);
     const ob = () => q('set-ops-body');
     const me = () => systemUsers.find(u => String(u.id) === String(activeUser));
-    const isAdmin = () => { const u = me(); return !!(u && u.role === 'ADMIN'); };
+    const isAdmin = () => { const u = me(); return !!(u && u.role === 'ADMIN' && (typeof isUserActive !== 'function' || isUserActive(u))); };
     const _fmtN = (typeof hvacFmtNum === 'function') ? hvacFmtNum : (v => { const n = Math.round(Number(v) || 0); return (n < 0 ? '-' : '') + Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.'); });
     const money = n => '$ ' + _fmtN(Math.round(Number(n) || 0));
     const parseMoney = s => parseInt(String(s || '').replace(/\D/g, ''), 10) || 0;

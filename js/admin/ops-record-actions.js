@@ -31,7 +31,7 @@
         const users = typeof systemUsers !== 'undefined' ? systemUsers : (window.systemUsers || []);
         const active = typeof activeUser !== 'undefined' ? activeUser : window.activeUser;
         const user = users.find(u => String(u.id) === String(active));
-        if (!user || user.role !== 'ADMIN') return showToast('Solo el administrador puede modificar registros aprobados.', 'error');
+        if (!user || user.role !== 'ADMIN' || (typeof isUserActive === 'function' && !isUserActive(user))) return showToast('Solo el administrador puede modificar registros aprobados.', 'error');
         if (!['transport', 'overtime'].includes(kind) || !id) return;
         current = { kind, id: String(id), cutId: cutId || null };
         q('ops-record-actions-title').innerHTML = kind === 'transport'

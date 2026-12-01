@@ -45,7 +45,7 @@ function planCalLoad() {
 function planCalRefresh() { if (planCal) { planCal.refetchEvents(); planCalLoad(); } }
 async function planCalInit() {
     const sel = document.getElementById('plan-cal-tech'), prev = sel.value;
-    sel.innerHTML = '<option value="">Todos los técnicos</option>' + systemUsers.filter(u => u.role !== 'ADMIN').map(u => `<option value="${esc(u.name)}">${esc(u.name)}</option>`).join('');
+    sel.innerHTML = '<option value="">Todos los técnicos</option>' + systemUsers.filter(u => u.role !== 'ADMIN' && (typeof isUserActive !== 'function' || isUserActive(u))).map(u => `<option value="${esc(u.name)}">${esc(u.name)}</option>`).join('');
     sel.value = prev;
     if (planCal) { planCal.updateSize(); return planCalRefresh(); }
     try { await planCalLoadLib(); } catch (e) { document.getElementById('plan-calendar').innerHTML = '<div class="text-xs text-rose-600 p-4">No se pudo cargar el calendario (sin conexión). Reintenta al recuperar señal.</div>'; planCalLib = null; return; }

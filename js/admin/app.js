@@ -160,6 +160,7 @@
         let AFC_FOOTER_IMG = ''; // se carga desde Supabase Storage (common.js)
 
         let systemUsers = [];
+        const isActiveUserRecord = u => (typeof isUserActive === 'function') ? isUserActive(u) : !!(u && u.active !== false);
         let equipmentCatalog = [];
         let workOrders = [];
         let clientsCatalog = [];
@@ -592,7 +593,7 @@ async function authPedirNuevaClave() {
             });
             if (!r) return null;
             const name = r[0].trim(), username = r[1].trim().toLowerCase(), p1 = r[2].trim();
-            const admin = { id: 'ADMIN', username, name, role: 'ADMIN', passwordHash: hashPassword(p1) };
+            const admin = { id: 'ADMIN', username, name, role: 'ADMIN', active: true, passwordHash: hashPassword(p1) };
             systemUsers = [admin];
             await cloudSaveUser(admin);
             localStorage.setItem('HVAC_USERS_BACKUP', JSON.stringify(systemUsers));
@@ -1859,7 +1860,7 @@ async function authPedirNuevaClave() {
                 hvac_equipments: { get: () => equipmentCatalog, set: v => { equipmentCatalog = v; }, bk: 'HVAC_EQUIPMENTS_BACKUP', key: e => e.id || e.code, save: cloudSaveEquipment, del: cloudDeleteEquipment },
                 hvac_orders: { get: () => workOrders, set: v => { workOrders = v; }, bk: 'HVAC_ORDERS_BACKUP', key: o => o.id, save: cloudSaveOrder, del: cloudDeleteOrder },
                 hvac_clients: { get: () => clientsCatalog, set: v => { clientsCatalog = v; }, bk: 'HVAC_CLIENTS_BACKUP', key: c => c.id, save: cloudSaveClient, del: cloudDeleteClient },
-                hvac_users: { get: () => systemUsers, set: v => { systemUsers = v; }, bk: 'HVAC_USERS_BACKUP', key: u => u.id, save: cloudSaveUser, del: cloudDeleteUser }
+                hvac_users: { get: () => systemUsers, set: v => { systemUsers = v; }, bk: 'HVAC_USERS_BACKUP', key: u => u.id, save: cloudSaveUser, del: null }
             };
             box.forEach(entry => {
                 if (cloudCtl.queues[entry.table + ':' + entry.id]) return; // ya se está enviando
@@ -2756,6 +2757,7 @@ async function authPedirNuevaClave() {
             systemUsers = tombFilter('hvac_users', records);
             cloudReconcileOutbox();
             localStorage.setItem('HVAC_USERS_BACKUP', JSON.stringify(systemUsers));
+            enforceActiveAdminSession();
             return true;
         }
 
@@ -2803,6 +2805,9 @@ async function authPedirNuevaClave() {
                             const t = CLOUD_TABLE_TARGETS[table];
                             localStorage.setItem(t.backup, JSON.stringify(t.get()));
                         });
+                        if (results.some(r => r.table === 'hvac_users' && failed.indexOf('hvac_users') === -1)) {
+                            if (!enforceActiveAdminSession()) return;
+                        }
                         if (await loadCloudStateKeys(cfg.state, force)) restoreLocalAppData();
                         if (cfg.equipmentsProgressive && (force || cloudTableStale('hvac_equipments'))) {
                             if (!(await loadEquipmentsProgressive(tabId))) failed.push('hvac_equipments');
@@ -2941,9 +2946,45 @@ async function authPedirNuevaClave() {
             try { localStorage.removeItem('HVAC_ACTIVE_USER_ADMIN'); } catch (_) {}
         }
 
+        function handleDeactivatedAdminSession() {
+            try { if (window.opsSessionLogout) window.opsSessionLogout(); } catch (_) {}
+            clearStoredAuthSession();
+            try { updateSidebarLinks(); } catch (_) {}
+            const welcome = document.getElementById('header-user-welcome');
+            const badge = document.getElementById('header-role-badge');
+            if (welcome) welcome.innerText = '';
+            if (badge) badge.innerText = '';
+            const loginScreen = document.getElementById('app-login-screen');
+            if (loginScreen) loginScreen.classList.remove('hidden');
+            const pwdInput = document.getElementById('login-password');
+            if (pwdInput) pwdInput.value = '';
+            const errorBox = document.getElementById('login-error-msg');
+            const errorText = document.getElementById('login-error-text');
+            if (errorBox && errorText) {
+                errorText.innerText = 'Tu cuenta ha sido desactivada. Contacta al administrador.';
+                errorBox.classList.remove('hidden');
+            }
+            try { toggleSidebar(false); } catch (_) {}
+            try { showToast('Tu cuenta ha sido desactivada.', 'error'); } catch (_) {}
+        }
+
+        function enforceActiveAdminSession() {
+            if (!sessionAuthenticated && !activeUser) return true;
+            const currentUser = systemUsers.find(u => String(u.id) === String(activeUser));
+            if (currentUser && !isActiveUserRecord(currentUser)) {
+                handleDeactivatedAdminSession();
+                return false;
+            }
+            return true;
+        }
+
         function restoreActiveSession() {
             if (sessionAuthenticated) {
                 const currentUser = systemUsers.find(u => String(u.id) === String(activeUser));
+                if (currentUser && !isActiveUserRecord(currentUser)) {
+                    handleDeactivatedAdminSession();
+                    return false;
+                }
                 if (currentUser && currentUser.role === 'ADMIN' && (!activeSessionRole || currentUser.role === activeSessionRole) &&
                     activeSessionExpiresAt > Date.now()) return true;
                 clearStoredAuthSession();
@@ -2967,6 +3008,10 @@ async function authPedirNuevaClave() {
                 const user = systemUsers.find(u =>
                     String(u.id) === String(userId) && u.role === savedSession.role
                 );
+                if (user && !isActiveUserRecord(user)) {
+                    handleDeactivatedAdminSession();
+                    return false;
+                }
                 if (!user || user.role !== 'ADMIN' || !Number.isFinite(expiresAt) || expiresAt <= Date.now() ||
                     (legacyUserId && String(legacyUserId) !== String(userId))) {
                     clearStoredAuthSession();
@@ -3025,11 +3070,17 @@ async function authPedirNuevaClave() {
             }
             if (!matchedUser) {
                 const candidato = systemUsers.find(u => u.username && u.username.toLowerCase() === usernameInput);
+                if (candidato && !isActiveUserRecord(candidato)) {
+                    return mostrarError('Tu cuenta ha sido desactivada. Contacta al administrador.');
+                }
                 const check = await authRevisarClave(candidato, passwordInput);
                 if (check.changed) authGuardarUsuario(candidato, 'HVAC_USERS_BACKUP');
                 if (!check.ok) { authFallo(); return mostrarError('Usuario o contraseña incorrectos.'); }
                 authAcierto();
                 matchedUser = candidato;
+            }
+            if (!isActiveUserRecord(matchedUser)) {
+                return mostrarError('Tu cuenta ha sido desactivada. Contacta al administrador.');
             }
 
             if (matchedUser.role !== 'ADMIN') {
@@ -3216,6 +3267,10 @@ async function authPedirNuevaClave() {
             if (!user) {
                 clearStoredAuthSession();
                 document.getElementById('app-login-screen').classList.remove('hidden');
+                return;
+            }
+            if (!isActiveUserRecord(user)) {
+                handleDeactivatedAdminSession();
                 return;
             }
             if (user.role !== 'ADMIN') {
@@ -3482,7 +3537,7 @@ async function authPedirNuevaClave() {
         function populateTechDropdown() {
             ['sch-tech', 'nr-tech', 'sch-agenda-tech'].forEach(id => {
                 const el = document.getElementById(id); if (!el) return;
-                const prev = new Set(techPickerValues(id)), techs = systemUsers.filter(u => u.role === 'TECH');
+                const prev = new Set(techPickerValues(id)), techs = systemUsers.filter(u => u.role === 'TECH' && isActiveUserRecord(u));
                 el.innerHTML = techs.length ? techs.map(u => `<label class="tech-opt"><input type="checkbox" value="${esc(u.name)}" ${prev.has(u.name) ? 'checked' : ''}><span>${esc(u.name)} <small>(@${esc(u.username)})</small></span></label>`).join('') : '<div class="text-xs text-slate-400 p-2">No hay técnicos registrados.</div>';
             });
         }
@@ -5190,6 +5245,10 @@ async function authPedirNuevaClave() {
             const nrT = document.getElementById('nr-type'); if (nrT) nrT.value = 'PREVENTIVO';
             nrTypeChanged();
             document.querySelectorAll('#nr-tech input[type=checkbox]').forEach(c => { c.checked = false; });
+            const nrTechBox = document.getElementById('nr-tech');
+            if (nrTechBox) delete nrTechBox.dataset.historicalTechs;
+            const histNote = document.getElementById('nr-tech-historical-note');
+            if (histNote) histNote.remove();
         }
 
         async function openNewRoutineModal() {
@@ -5262,13 +5321,22 @@ async function authPedirNuevaClave() {
             nrTypeChanged();
             document.getElementById('nr-date').value = String(order.date || '').slice(0, 10);
 
-            // Técnicos: marca los asignados; los que ya no están activos se conservan como opción
+            // Técnicos: solo técnicos activos son seleccionables; los inactivos históricos se muestran en solo lectura
             const box = document.getElementById('nr-tech');
             const names = orderTechs(order);
             const boxes = Array.from(box.querySelectorAll('input[type=checkbox]'));
             boxes.forEach(c => { c.checked = names.includes(c.value); });
-            names.filter(n => !boxes.some(c => c.value === n)).forEach(n =>
-                box.insertAdjacentHTML('beforeend', `<label class="tech-opt"><input type="checkbox" value="${esc(n)}" checked><span>${esc(n)} <small>(inactivo)</small></span></label>`));
+            const prevHistNote = document.getElementById('nr-tech-historical-note');
+            if (prevHistNote) prevHistNote.remove();
+            const inactiveAssigned = names.filter(n => !boxes.some(c => c.value === n));
+            box.dataset.historicalTechs = JSON.stringify(inactiveAssigned);
+            if (inactiveAssigned.length) {
+                const isHistoricalOrder = order.status === 'COMPLETED' || order.status === 'BILLED';
+                const noteText = isHistoricalOrder
+                    ? `Técnico histórico (inactivo · solo lectura): ${inactiveAssigned.join(', ')}. Se conservará en el registro si no seleccionas otro técnico activo.`
+                    : `Asignado anteriormente a técnico inactivo (solo lectura): ${inactiveAssigned.join(', ')}. Selecciona un técnico activo para reasignar esta rutina.`;
+                box.insertAdjacentHTML('afterend', `<div id="nr-tech-historical-note" class="mt-1.5 px-2.5 py-2 rounded-xl bg-amber-50 border border-amber-200/80 text-[11px] text-amber-800 font-semibold flex items-start gap-2"><i class="fa-solid fa-clock-rotate-left mt-0.5 text-amber-600"></i><span>${esc(noteText)}</span></div>`);
+            }
 
             // Equipos del cliente + marca los de la rutina (los ya ejecutados quedan bloqueados)
             await renderAvailableEquipmentForNewRoutine();
@@ -5300,8 +5368,17 @@ async function authPedirNuevaClave() {
             if (!order) return showToast('No se encontró la rutina a editar.', 'error');
 
             const date = document.getElementById('nr-date').value;
-            const technicians = techPickerValues('nr-tech');
-            if (!date || !technicians.length) return showToast('Completa los campos obligatorios (fecha y técnico).', 'error');
+            let technicians = techPickerValues('nr-tech');
+            const isHistoricalOrder = order.status === 'COMPLETED' || order.status === 'BILLED';
+            if (!date) return showToast('Completa los campos obligatorios (fecha y técnico).', 'error');
+            if (!technicians.length) {
+                const histNames = orderTechs(order);
+                if (isHistoricalOrder && histNames.length) {
+                    technicians = histNames;
+                } else {
+                    return showToast('Selecciona al menos un técnico activo para asignar esta rutina.', 'error');
+                }
+            }
 
             const prevIds = (order.equipmentIds || []).map(String);
             const previousStatus = String(order.status || '').toUpperCase();
@@ -5700,8 +5777,22 @@ async function authPedirNuevaClave() {
             const tbody = document.getElementById('users-table-body');
             if (!tbody) return;
             tbody.innerHTML = '';
-            systemUsers.forEach(u => {
-                const isCurrent = u.id === activeUser;
+            const activeUsers = systemUsers.filter(isActiveUserRecord);
+            const inactiveUsers = systemUsers.filter(u => u && !isActiveUserRecord(u));
+            const inactiveBadge = document.getElementById('inactive-users-count-badge');
+            if (inactiveBadge) {
+                inactiveBadge.textContent = String(inactiveUsers.length);
+                inactiveBadge.classList.toggle('hidden', inactiveUsers.length === 0);
+            }
+            const activeAdminsCount = activeUsers.filter(u => u.role === 'ADMIN').length;
+            if (!activeUsers.length) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-xs text-slate-400 py-6">No hay usuarios activos registrados.</td></tr>';
+                return;
+            }
+            activeUsers.forEach(u => {
+                const isCurrent = String(u.id) === String(activeUser);
+                const isLastAdmin = u.role === 'ADMIN' && activeAdminsCount <= 1;
+                const canDeactivate = !isCurrent && !isLastAdmin;
                 const roleBadge = u.role === 'ADMIN' ? '<span class="bg-amber-50 text-amber-700 border border-amber-200/60 text-[10px] font-black px-2.5 py-1 rounded-full">ADMIN</span>' : '<span class="bg-blue-50 text-blue-700 border border-blue-200/60 text-[10px] font-black px-2.5 py-1 rounded-full">TÉCNICO</span>';
                 tbody.insertAdjacentHTML('beforeend', `<tr>
                     <td class="font-bold text-slate-900">${esc(u.name)} ${isCurrent ? '<span class="text-teal-600 text-xs font-semibold">(Tú)</span>' : ''}</td>
@@ -5710,9 +5801,52 @@ async function authPedirNuevaClave() {
                     <td class="font-mono text-slate-400">••••••••</td>
                     <td class="text-right">
                         <div class="inline-flex gap-1.5">
-                            <button onclick="openUserEditorModal('${escJs(u.id)}')" class="p-2 text-blue-600 hover:bg-blue-50 rounded-xl transition"><i class="fa-solid fa-pen"></i></button>
-                            ${!isCurrent ? `<button onclick="deleteUserRecord('${escJs(u.id)}')" class="p-2 text-rose-600 hover:bg-rose-50 rounded-xl transition"><i class="fa-solid fa-trash"></i></button>` : ''}
+                            <button onclick="openUserEditorModal('${escJs(u.id)}')" class="p-2 text-blue-600 hover:bg-blue-50 rounded-xl transition" title="Editar usuario"><i class="fa-solid fa-pen"></i></button>
+                            ${canDeactivate ? `<button onclick="deleteUserRecord('${escJs(u.id)}')" class="p-2 text-amber-600 hover:bg-amber-50 rounded-xl transition" title="Desactivar usuario"><i class="fa-solid fa-user-slash"></i></button>` : ''}
                         </div>
+                    </td>
+                </tr>`);
+            });
+        }
+
+        function openInactiveUsersModal() {
+            const backdrop = document.getElementById('inactive-users-modal-backdrop');
+            if (!backdrop) return;
+            renderInactiveUsersModal();
+            backdrop.classList.remove('hidden');
+        }
+
+        function closeInactiveUsersModal() {
+            const backdrop = document.getElementById('inactive-users-modal-backdrop');
+            if (backdrop) backdrop.classList.add('hidden');
+            renderUsersModule();
+        }
+
+        function renderInactiveUsersModal() {
+            const tbody = document.getElementById('inactive-users-table-body');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+            const inactiveUsers = systemUsers.filter(u => u && !isActiveUserRecord(u));
+            if (!inactiveUsers.length) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-xs text-slate-400 py-8">No hay usuarios inactivos.</td></tr>';
+                return;
+            }
+            inactiveUsers.forEach(u => {
+                const roleBadge = u.role === 'ADMIN'
+                    ? '<span class="bg-amber-50 text-amber-700 border border-amber-200/60 text-[10px] font-black px-2.5 py-1 rounded-full">ADMIN</span>'
+                    : '<span class="bg-blue-50 text-blue-700 border border-blue-200/60 text-[10px] font-black px-2.5 py-1 rounded-full">TÉCNICO</span>';
+                const deactivatedLabel = (typeof formatUserDeactivatedAt === 'function')
+                    ? formatUserDeactivatedAt(u.deactivatedAt)
+                    : (u.deactivatedAt ? String(u.deactivatedAt).slice(0, 10) : '—');
+                tbody.insertAdjacentHTML('beforeend', `<tr>
+                    <td class="font-bold text-slate-700">${esc(u.name || '')}</td>
+                    <td class="font-mono text-slate-600 text-xs font-bold">${esc(u.username || '')}</td>
+                    <td>${roleBadge}</td>
+                    <td class="text-xs text-slate-500">${esc(deactivatedLabel)}</td>
+                    <td class="text-right">
+                        <button type="button" onclick="reactivateUserRecord('${escJs(u.id)}')" class="px-3 py-1.5 text-xs font-bold bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200/80 rounded-xl transition inline-flex items-center gap-1.5">
+                            <i class="fa-solid fa-user-check"></i> Reactivar
+                        </button>
                     </td>
                 </tr>`);
             });
@@ -5763,7 +5897,17 @@ async function authPedirNuevaClave() {
             const dup = systemUsers.find(u => u.username.toLowerCase() === username && u.id !== id);
             if (dup) return showToast("El usuario ya existe en el sistema.", "error");
 
-            const userObj = Object.assign({}, existente || {}, { id, name, username, role });
+            if (existente && existente.role === 'ADMIN' && role !== 'ADMIN' && isActiveUserRecord(existente)) {
+                const otherAdmins = systemUsers.filter(u => isActiveUserRecord(u) && u.role === 'ADMIN' && String(u.id) !== String(id));
+                if (!otherAdmins.length) return showToast("Debe permanecer al menos un administrador activo en el sistema.", "error");
+            }
+            const userObj = Object.assign({}, existente || {}, {
+                id,
+                name,
+                username,
+                role,
+                active: existente ? isActiveUserRecord(existente) : true
+            });
             if (password) {
                 userObj.passwordHash = hashPassword(password);
                 delete userObj.password;
@@ -5785,14 +5929,49 @@ async function authPedirNuevaClave() {
         }
 
         async function deleteUserRecord(id) {
-            if (id === activeUser) return showToast("No puedes eliminar el usuario en sesión activa.", "error");
-            systemUsers = systemUsers.filter(u => u.id !== id);
-            const okDel = await cloudDeleteUser(id);
+            if (String(id) === String(activeUser)) return showToast("No puedes desactivar el usuario en sesión activa.", "error");
+            const idx = systemUsers.findIndex(u => String(u.id) === String(id));
+            if (idx < 0) return showToast("Usuario no encontrado.", "error");
+            const u = systemUsers[idx];
+            if (!isActiveUserRecord(u)) return showToast("Este usuario ya se encuentra inactivo.", "error");
+            if (u.role === 'ADMIN') {
+                const otherActiveAdmins = systemUsers.filter(x => isActiveUserRecord(x) && x.role === 'ADMIN' && String(x.id) !== String(id));
+                if (!otherActiveAdmins.length) {
+                    return showToast("No puedes desactivar el último administrador activo del sistema.", "error");
+                }
+            }
+            if (!window.confirm(`¿Desactivar a "${u.name || u.username}"? Dejará de tener acceso y no aparecerá en los módulos operativos, pero se conservará todo su historial.`)) return;
+
+            const updated = Object.assign({}, u, {
+                active: false,
+                deactivatedAt: new Date().toISOString()
+            });
+            systemUsers[idx] = updated;
+            const okSave = await cloudSaveUser(updated);
             localStorage.setItem('HVAC_USERS_BACKUP', JSON.stringify(systemUsers));
             populateTechDropdown();
             renderUsersModule();
-            if (okDel) showToast("Usuario eliminado.");
-            else showToast("Usuario quitado de este equipo; la eliminación en la nube queda pendiente y se reintentará.", "error");
+            const inactiveBackdrop = document.getElementById('inactive-users-modal-backdrop');
+            if (inactiveBackdrop && !inactiveBackdrop.classList.contains('hidden')) renderInactiveUsersModal();
+            if (okSave) showToast("Usuario desactivado. Su historial se conserva intacto.");
+            else showToast("Usuario desactivado en este equipo; la sincronización con la nube queda pendiente y se reintentará.", "error");
+        }
+        window.deactivateUserRecord = deleteUserRecord;
+
+        async function reactivateUserRecord(id) {
+            const idx = systemUsers.findIndex(u => String(u.id) === String(id));
+            if (idx < 0) return showToast("Usuario no encontrado.", "error");
+            const u = systemUsers[idx];
+            const updated = Object.assign({}, u, { active: true });
+            delete updated.deactivatedAt;
+            systemUsers[idx] = updated;
+            const okSave = await cloudSaveUser(updated);
+            localStorage.setItem('HVAC_USERS_BACKUP', JSON.stringify(systemUsers));
+            populateTechDropdown();
+            renderUsersModule();
+            renderInactiveUsersModal();
+            if (okSave) showToast("Usuario reactivado con éxito.");
+            else showToast("Usuario reactivado localmente; la sincronización con la nube queda pendiente y se reintentará.", "error");
         }
 
         function getChecklistProgressMetrics(eq, exec) {
@@ -6330,7 +6509,7 @@ async function authPedirNuevaClave() {
 
         async function removeEquipmentFromJob(eqId) {
             const actingUser = systemUsers.find(u => String(u.id) === String(activeUser));
-            if (!actingUser || actingUser.role !== 'ADMIN' || activeSessionRole !== 'ADMIN') {
+            if (!actingUser || !isActiveUserRecord(actingUser) || actingUser.role !== 'ADMIN' || activeSessionRole !== 'ADMIN') {
                 showToast("Solo el perfil de administrador puede quitar equipos de una rutina.", "error");
                 return;
             }
@@ -6419,7 +6598,7 @@ async function authPedirNuevaClave() {
                         <button onclick="openEquipmentExecutionModal('${escJs(order.id)}', '${escJs(eqId)}')" class="px-3.5 py-2 text-xs font-bold rounded-xl transition ${isDone ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'btn-teal'}">
                             ${isDone ? '<i class="fa-solid fa-pen"></i> Editar' : '<i class="fa-solid fa-play"></i> Intervenir'}
                         </button>
-                        ${activeSessionRole === 'ADMIN' && systemUsers.some(u => String(u.id) === String(activeUser) && u.role === 'ADMIN')
+                        ${activeSessionRole === 'ADMIN' && systemUsers.some(u => String(u.id) === String(activeUser) && u.role === 'ADMIN' && isActiveUserRecord(u))
                             ? `<button onclick="removeEquipmentFromJob('${escJs(eqId)}')" class="p-2 text-rose-600 hover:bg-rose-50 rounded-xl transition" title="Quitar equipo de la orden"><i class="fa-solid fa-trash"></i></button>`
                             : ''}
                     </div>
@@ -8957,7 +9136,7 @@ async function authPedirNuevaClave() {
         // La cuenta creada en el primer ingreso tiene el ID fijo ADMIN y es la administradora principal.
         function hvacIsPrimaryAdmin() {
             const user = systemUsers.find(u => String(u.id) === String(activeUser));
-            return !!(user && user.role === 'ADMIN' && String(user.id) === 'ADMIN' && activeSessionRole === 'ADMIN');
+            return !!(user && isActiveUserRecord(user) && user.role === 'ADMIN' && String(user.id) === 'ADMIN' && activeSessionRole === 'ADMIN');
         }
 
         async function hvacRefreshSharedAppSettings() {
@@ -9228,7 +9407,7 @@ async function authPedirNuevaClave() {
 
         function isCurrentAdmin() {
             const user = systemUsers.find(u => String(u.id) === String(activeUser));
-            return !!(user && user.role === 'ADMIN' && activeSessionRole === 'ADMIN');
+            return !!(user && isActiveUserRecord(user) && user.role === 'ADMIN' && activeSessionRole === 'ADMIN');
         }
 
         async function deleteRoutineFromHistory(orderId) {
@@ -9840,7 +10019,8 @@ async function authPedirNuevaClave() {
             ['saveClientRecord', 'Guardando cliente…'],
             ['deleteClientRecord', 'Eliminando cliente…'],
             ['saveUserRecord', 'Guardando usuario…'],
-            ['deleteUserRecord', 'Eliminando usuario…'],
+            ['deleteUserRecord', 'Desactivando usuario…'],
+            ['reactivateUserRecord', 'Reactivando usuario…'],
             ['saveInvoiceRecord', 'Guardando factura…'],
             ['saveManualInvoiceRecord', 'Guardando factura histórica…'],
             ['revertInvoiceRecord', 'Revirtiendo factura…', true],
@@ -9881,6 +10061,12 @@ async function authPedirNuevaClave() {
             } else {
                 document.getElementById('app-login-screen').classList.remove('hidden');
             }
+            // Al recuperar conexión, revalidar usuarios desde Supabase para aplicar desactivaciones remotas.
+            window.addEventListener('online', () => {
+                if (sessionAuthenticated) {
+                    refreshUsersFromCloud().catch(() => {});
+                }
+            });
             // Sin consultas a Supabase aquí: cada módulo carga sus datos al abrirse (loadCloudSection).
         });
     

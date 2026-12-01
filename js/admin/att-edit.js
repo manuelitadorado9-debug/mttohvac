@@ -1,7 +1,7 @@
 
 /* ===== Edición / eliminación de marcaciones (solo ADMIN, vía funciones SQL que validan el rol) ===== */
 const attMe = () => systemUsers.find(u => String(u.id) === String(activeUser));
-const attIsAdmin = () => { const u = attMe(); return !!(u && u.role === 'ADMIN'); };
+const attIsAdmin = () => { const u = attMe(); return !!(u && u.role === 'ADMIN' && (typeof isUserActive !== 'function' || isUserActive(u))); };
 async function attRpc(fn, body) {
     try {
         if (window.HVACSec) {
@@ -21,8 +21,14 @@ function attEdit(id) {
     const q = i => document.getElementById(i), d = new Date(r.hora);
     q('att-e-id').value = id; q('att-e-tipo').value = r.tipo; q('att-e-fecha').value = r.fecha;
     q('att-e-hora').value = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-    q('att-e-tech').innerHTML = systemUsers.filter(u => u.role !== 'ADMIN').map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('');
-    const tOpt = [...q('att-e-tech').options].find(o => o.textContent === r.tecnico_nombre); if (tOpt) q('att-e-tech').value = tOpt.value;
+    const activeTechs = systemUsers.filter(u => u.role !== 'ADMIN' && (typeof isUserActive !== 'function' || isUserActive(u)));
+    q('att-e-tech').innerHTML = activeTechs.map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('');
+    const tOpt = [...q('att-e-tech').options].find(o => o.textContent === r.tecnico_nombre);
+    if (tOpt) q('att-e-tech').value = tOpt.value;
+    else if (r.tecnico_nombre) {
+        q('att-e-tech').insertAdjacentHTML('afterbegin', `<option value="" disabled selected>${esc(r.tecnico_nombre)} (histórico)</option>`);
+        q('att-e-tech').value = '';
+    }
     const names = getSortedUniqueClientNames(clientsCatalog.map(c => c.name).concat(r.cliente_nombre));
     q('att-e-client').innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join(''); q('att-e-client').value = r.cliente_nombre;
     q('att-e-img').classList.toggle('hidden', !r.foto_url); if (r.foto_url) q('att-e-img').src = r.foto_url;
@@ -35,7 +41,7 @@ async function attEditSave() {
     if (!attIsAdmin() || !row) return;
     const motivo = q('att-e-motivo').value.trim();   // opcional
     const fecha = q('att-e-fecha').value, hora = q('att-e-hora').value; if (!fecha || !hora) return showToast('Fecha y hora son obligatorias.', 'error');
-    const tech = systemUsers.find(u => String(u.id) === q('att-e-tech').value), cli = clientsCatalog.find(c => c.name === q('att-e-client').value);
+    const tech = systemUsers.find(u => (typeof isUserActive !== 'function' || isUserActive(u)) && String(u.id) === q('att-e-tech').value), cli = clientsCatalog.find(c => c.name === q('att-e-client').value);
     // Guardamos técnico y fecha ANTES del update para recalcular HH extras
     const prevTechId = row.tecnico_id ? String(row.tecnico_id) : null;
     const prevFecha  = row.fecha || null;

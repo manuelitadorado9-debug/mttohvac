@@ -266,7 +266,14 @@
                     <h2 class="text-base font-black text-slate-900 tracking-tight">Gestión de Usuarios</h2>
                     <p class="text-xs text-slate-500 mt-0.5">Cuentas, credenciales de acceso y roles para técnicos y administradores.</p>
                 </div>
-                <button onclick="openUserEditorModal(null)" class="btn-teal text-xs"><i class="fa-solid fa-user-plus"></i> Nuevo Usuario</button>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button type="button" onclick="openInactiveUsersModal()" class="px-3.5 py-2.5 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition inline-flex items-center gap-2">
+                        <i class="fa-solid fa-user-slash text-slate-500"></i>
+                        <span>Usuarios inactivos</span>
+                        <span id="inactive-users-count-badge" class="hidden px-1.5 py-0.5 text-[10px] font-black rounded-full bg-slate-200 text-slate-700">0</span>
+                    </button>
+                    <button onclick="openUserEditorModal(null)" class="btn-teal text-xs"><i class="fa-solid fa-user-plus"></i> Nuevo Usuario</button>
+                </div>
             </div>
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
                 <div class="overflow-x-auto">
@@ -1944,6 +1951,40 @@
                     <button type="submit" class="btn-teal text-xs flex-1 sm:flex-none justify-center"><i class="fa-solid fa-floppy-disk"></i> Guardar Usuario</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- MODAL: INACTIVE USERS -->
+    <div id="inactive-users-modal-backdrop" class="modal-backdrop hidden" style="z-index: 10003;">
+        <div class="modal-card max-w-2xl">
+            <div class="flex items-center justify-between border-b pb-3.5 mb-4 gap-3">
+                <div>
+                    <h3 class="font-black text-slate-900 text-sm flex items-center gap-2"><i class="fa-solid fa-user-slash text-slate-500"></i> Usuarios inactivos</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">Empleados desactivados. Sus registros históricos se conservan intactos y no pueden acceder ni ser seleccionados.</p>
+                </div>
+                <button type="button" onclick="closeInactiveUsersModal()" class="modal-close" aria-label="Cerrar" title="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Nombre</th>
+                                <th>Usuario (Login)</th>
+                                <th>Rol</th>
+                                <th>Fecha de desactivación</th>
+                                <th class="text-right">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inactive-users-table-body"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="flex justify-end pt-4 mt-4 border-t border-slate-100">
+                <button type="button" onclick="closeInactiveUsersModal()" class="px-4 py-2.5 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition inline-flex items-center gap-2">
+                    <i class="fa-solid fa-arrow-left"></i> Volver a Gestión de Usuarios
+                </button>
+            </div>
         </div>
     </div>
 

@@ -605,7 +605,7 @@
     /* ============================================================ */
     window.trOpenNew = function () {
         if (!isAdmin()) return showToast('Solo el administrador puede registrar traslados.', 'error');
-        const users = (systemUsers || []).filter(u => u && u.name).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+        const users = (systemUsers || []).filter(u => u && u.name && (typeof isUserActive !== 'function' || isUserActive(u))).sort((a, b) => a.name.localeCompare(b.name, 'es'));
         q('tr-emp').innerHTML = '<option value="">Selecciona…</option>' + users.map(u => '<option value="' + esc(u.id) + '">' + esc(u.name) + (u.role === 'TECH' ? '' : ' (' + esc(u.role) + ')') + '</option>').join('');
         const cli = [...new Map((clientsCatalog || []).filter(c => c && c.name).map(c => [String(c.id), c.name])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
         const opts = '<option value="">—</option>' + cli.map(c => '<option value="' + esc(c[0]) + '">' + esc(c[1]) + '</option>').join('');
@@ -617,8 +617,8 @@
 
     window.trSaveNew = async function () {
         if (busy) return;
-        const u = (systemUsers || []).find(x => String(x.id) === q('tr-emp').value);
-        if (!u) return showToast('Selecciona el empleado.', 'error');
+        const u = (systemUsers || []).find(x => String(x.id) === q('tr-emp').value && (typeof isUserActive !== 'function' || isUserActive(x)));
+        if (!u) return showToast('Selecciona un empleado activo.', 'error');
         if (!q('tr-date').value) return showToast('Indica la fecha.', 'error');
         if (!q('tr-reason').value.trim()) return showToast('Indica el motivo del traslado.', 'error');
         const nm = id => { const s = q(id); return s.value ? s.options[s.selectedIndex].text : ''; };

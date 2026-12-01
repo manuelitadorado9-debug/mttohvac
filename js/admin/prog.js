@@ -5,7 +5,7 @@ const PROG_T = { PREVENTIVO: ['#0d9488', '#ccfbf1', 'Preventivo'], CORRECTIVO: [
 const progEl = id => document.getElementById(id);
 const progISO = d => d.toLocaleDateString('en-CA');
 const progParse = s => new Date(s + 'T12:00:00');
-const progTechs = () => systemUsers.filter(u => u.role !== 'ADMIN');
+const progTechs = () => systemUsers.filter(u => u.role !== 'ADMIN' && (typeof isUserActive !== 'function' || isUserActive(u)));
 const progTechName = id => (systemUsers.find(u => String(u.id) === String(id)) || {}).name || id;
 const progClientName = id => (clientsCatalog.find(c => String(c.id) === String(id)) || {}).name || '';
 const progLong = s => { const t = progParse(s).toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); };

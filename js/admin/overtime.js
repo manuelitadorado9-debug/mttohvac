@@ -26,7 +26,7 @@
         } catch (e) { return { ok: false, msg: 'Sin conexión.' }; }
     }
     const auth = () => window.opsAuth();
-    const isAdmin = () => { const u = me(); return !!(u && u.role === 'ADMIN'); };
+    const isAdmin = () => { const u = me(); return !!(u && u.role === 'ADMIN' && (typeof isUserActive !== 'function' || isUserActive(u))); };
 
     window.otInit = function () {
         if (!started) { started = true; const t = new Date(), f = new Date(); f.setDate(f.getDate() - 30); q('ot-from').value = iso(f); q('ot-to').value = iso(t); }
