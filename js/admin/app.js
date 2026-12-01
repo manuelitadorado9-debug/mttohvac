@@ -4138,7 +4138,7 @@ async function authPedirNuevaClave() {
                     let diffText = diff >= 0 ? `Vuelto: $ ${fmtMiles(diff, 0)}` : `Reembolso: $ ${fmtMiles(Math.abs(diff), 0)}`;
                     tbody.insertAdjacentHTML('beforeend', `<tr class="caja-leg-row bg-purple-50/70 border-y border-purple-200">
                         <td class="font-bold text-xs text-purple-900"><i class="fa-solid fa-file-invoice-dollar text-purple-600 mr-1"></i> ${esc(item.date)}</td>
-                        <td><span class="bg-purple-600 text-white px-2.5 py-1 rounded-lg text-[10px] font-black uppercase">Corte de Legalización</span></td>
+                        <td><span class="inline-flex items-center whitespace-nowrap bg-purple-600 text-white px-2.5 py-1 rounded-lg text-[10px] font-black uppercase">Corte de Legalización</span></td>
                         <td class="text-xs text-purple-900 font-bold">${esc(item.concept)} <span class="text-purple-600 font-normal">(${(item.expenseIds || []).length} facturas)</span></td>
                         <td class="font-mono font-bold text-purple-700">Recibido: $ ${fmtMiles(item.capital || 0, 0)} | Gastado: $ ${fmtMiles(item.totalSpent || 0, 0)}</td>
                         <td class="font-bold text-xs text-slate-700">${diffText}</td>
