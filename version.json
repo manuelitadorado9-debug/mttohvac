@@ -1,7 +1,7 @@
 {
-  "version": "2026.12.01.1",
-  "minimumVersion": "2026.12.01.1",
+  "version": "2026.12.01.2",
+  "minimumVersion": "2026.12.01.2",
   "force": true,
-  "build": "2026.12.01.1",
-  "message": "Formato de miles en todos los montos, trazabilidad completa con parámetros y limpieza de ítems pendientes en revisiones."
+  "build": "2026.12.01.2",
+  "message": "Versión 2026.12.01.2: punto de miles en todos los valores, trazabilidad completa y limpieza de ítems pendientes en revisiones."
 }

@@ -356,8 +356,8 @@
   };
 
   /* ---------- PWA: registro SW + actualización obligatoria segura ---------- */
-  const HVAC_APP_VERSION = '2026.11.27.2';
-  const HVAC_BUILD = '2026.12.01.1';   // lo reemplaza tools/stamp-build.mjs en cada despliegue
+  const HVAC_APP_VERSION = '2026.12.01.2';
+  const HVAC_BUILD = '2026.12.01.2';   // lo reemplaza tools/stamp-build.mjs en cada despliegue
   global.HVAC_BUILD = HVAC_BUILD;
   global.HVAC_APP_VERSION = HVAC_APP_VERSION;
   HVAC.pwa = {
@@ -467,12 +467,16 @@
           const behindLatest = HVAC.pwa.compare(HVAC_APP_VERSION, latest) < 0;
           const belowMinimum = HVAC.pwa.compare(HVAC_APP_VERSION, minimum) < 0;
           const buildChanged = !!(remote.build && HVAC_BUILD !== 'dev' && String(remote.build) !== HVAC_BUILD);
-          if (belowMinimum) {
-            HVAC.pwa.requireUpdate('version');            // solo versiones por debajo del mínimo: bloqueo obligatorio
+          if (belowMinimum && behindLatest) {
+            HVAC.pwa.requireUpdate('version');            // solo si realmente está por debajo del mínimo y detrás de latest
           } else if (behindLatest || buildChanged) {
-            HVAC.pwa.requireSoftUpdate();                 // actualización normal: aviso sin bloquear
-          } else if (!HVAC.pwa._updateRequired || HVAC.pwa._updateReason === 'version') {
             HVAC.pwa._updateRequired = false;
+            HVAC.pwa._updateReason = '';
+            HVAC.pwa.hideUpdateUi();
+            HVAC.pwa.requireSoftUpdate();                 // actualización normal: aviso sin bloquear
+          } else {
+            HVAC.pwa._updateRequired = false;
+            HVAC.pwa._softRequired = false;
             HVAC.pwa._updateReason = '';
             HVAC.pwa.hideUpdateUi();
           }
@@ -729,8 +733,16 @@
       } catch (_) {}
       // Siempre recargar: el SW ya tiene la caché nueva y location.replace fuerza la carga limpia.
       try {
+        HVAC.pwa._updateRequired = false;
+        HVAC.pwa._softRequired = false;
+        HVAC.pwa.hideUpdateUi();
         const u = new URL(location.href);
-        u.searchParams.set('_hvac_update', (HVAC.pwa._remoteVersion && HVAC.pwa._remoteVersion.version) || String(Date.now()));
+        const targetVer = (HVAC.pwa._remoteVersion && (HVAC.pwa._remoteVersion.build || HVAC.pwa._remoteVersion.version)) || HVAC_APP_VERSION;
+        if (u.searchParams.get('_hvac_update') === String(targetVer)) {
+          u.searchParams.set('_hvac_update', String(targetVer) + '_' + Date.now().toString(36));
+        } else {
+          u.searchParams.set('_hvac_update', String(targetVer));
+        }
         location.replace(u.toString());
       } catch (_) {
         location.reload();

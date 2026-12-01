@@ -3627,7 +3627,6 @@ async function authPedirNuevaClave() {
         getTechChecklistMetrics = function(eq, exec, fallbackRoutineType) {
             const activeOrd = (!fallbackRoutineType && currentExecOrderId) ? workOrders.find(o => String(o.id) === String(currentExecOrderId)) : null;
             const rType = String((exec && exec.tipoRutina) || fallbackRoutineType || (activeOrd ? techOrderRoutineType(activeOrd) : '') || 'PREVENTIVO').trim().toUpperCase();
-            // El preventivo utiliza exclusivamente los parámetros y el checklist clásicos.
             if (rType === 'PREVENTIVO') return ordenMetricsOriginal(eq, exec);
             if (rType === 'REVISION') {
                 const src = exec || {};
@@ -3655,7 +3654,6 @@ async function authPedirNuevaClave() {
             if (evidenceRequired && !hasEvidence) return 'progress';
             const activeOrd = (!exec.tipoRutina && currentExecOrderId) ? workOrders.find(o => String(o.id) === String(currentExecOrderId)) : null;
             const rType = String(exec.tipoRutina || (activeOrd ? techOrderRoutineType(activeOrd) : '') || 'PREVENTIVO').trim().toUpperCase();
-            // Para preventivo, el estado depende solo de sus parámetros y checklist originales.
             if (rType === 'PREVENTIVO') return ordenStatusOriginal(eq, eqId, exec);
             const normalized = { ...exec, formConfigSnapshot: { ...(exec.formConfigSnapshot || {}), params: '', checklist: '' } };
             const base = ordenStatusOriginal(eq, eqId, normalized);
