@@ -990,78 +990,10 @@ td,th{padding-top:5px!important;padding-bottom:5px!important}
     };
   }
 
-  /* El admin está en la raíz; usa el SW raíz que controla esta página para abrir
-     el canal de descarga durante el toque inicial, antes de consultar datos o IA.
-     En móvil usa createObjectURL como fallback para evitar el bloqueo del SO. */
+  /* Descarga directa confiable en escritorio y móvil: evita el bloqueo o timeout
+     del canal Service Worker /__hvac_pdf_download en Chrome/Edge. */
   function beginPdfDownload(fileName) {
-    // En móvil el anchor.click() sintético puede ser bloqueado por Android/iOS.
-    // Usamos el canal directo (createObjectURL) que sí funciona en móvil.
-    if (isMobileBrowser()) {
-      return beginPdfDownloadDirect(fileName);
-    }
-
-    const worker = navigator.serviceWorker && navigator.serviceWorker.controller;
-    if (!worker || typeof MessageChannel === 'undefined') {
-      throw new Error('El canal de descarga aún no está conectado. Recarga la aplicación una vez y vuelve a pulsar Informe General.');
-    }
-    const token = (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function')
-      ? globalThis.crypto.randomUUID()
-      : ('hvac-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
-    const channel = new MessageChannel();
-    let readyResolve, readyReject, doneResolve, doneReject;
-    let readyTimer = null, doneTimer = null;
-    const ready = new Promise((resolve, reject) => { readyResolve = resolve; readyReject = reject; });
-    const done = new Promise((resolve, reject) => { doneResolve = resolve; doneReject = reject; });
-    ready.catch(() => {}); done.catch(() => {});
-
-    channel.port1.onmessage = event => {
-      const data = event && event.data || {};
-      if (data.type === 'HVAC_PDF_READY') {
-        if (readyTimer) clearTimeout(readyTimer);
-        readyResolve(true);
-      } else if (data.type === 'HVAC_PDF_DONE') {
-        if (doneTimer) clearTimeout(doneTimer);
-        doneResolve(true);
-      } else if (data.type === 'HVAC_PDF_ERROR' || data.type === 'HVAC_PDF_CANCELLED') {
-        const error = new Error(data.message || 'El navegador interrumpió la descarga.');
-        if (readyTimer) clearTimeout(readyTimer);
-        if (doneTimer) clearTimeout(doneTimer);
-        readyReject(error); doneReject(error);
-      }
-    };
-    channel.port1.start && channel.port1.start();
-    worker.postMessage({ type: 'HVAC_PDF_STREAM_CONNECT', token }, [channel.port2]);
-
-    const url = new URL('/__hvac_pdf_download', location.origin);
-    url.searchParams.set('token', token);
-    url.searchParams.set('name', fileName);
-    const anchor = document.createElement('a');
-    anchor.href = url.toString();
-    anchor.download = fileName;
-    anchor.style.display = 'none';
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-
-    readyTimer = setTimeout(() => readyReject(new Error('El navegador no inició el canal de descarga.')), 15000);
-    return {
-      token,
-      port: channel.port1,
-      ready,
-      done,
-      setDoneTimeout() {
-        doneTimer = setTimeout(() => doneReject(new Error('El navegador no confirmó la recepción completa del archivo.')), 180000);
-      },
-      abort(message) {
-        try { channel.port1.postMessage({ type: 'HVAC_PDF_ABORT', message: String(message || 'Generación cancelada.') }); } catch (_) {}
-        try { channel.port1.close(); } catch (_) {}
-      },
-      close() {
-        if (readyTimer) clearTimeout(readyTimer);
-        if (doneTimer) clearTimeout(doneTimer);
-        try { channel.port1.close(); } catch (_) {}
-      }
-    };
+    return beginPdfDownloadDirect(fileName);
   }
 
   async function deliverPdfDownload(ticket, blob, fileName) {

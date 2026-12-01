@@ -1,7 +1,7 @@
 {
-  "version": "2026.12.01.2",
-  "minimumVersion": "2026.12.01.2",
+  "version": "2026.12.01.3",
+  "minimumVersion": "2026.12.01.3",
   "force": true,
-  "build": "2026.12.01.2",
-  "message": "Versión 2026.12.01.2: punto de miles en todos los valores, trazabilidad completa y limpieza de ítems pendientes en revisiones."
+  "build": "2026.12.01.3",
+  "message": "Versión 2026.12.01.3: descarga directa de PDF sin fallo de canal SW, punto de miles, trazabilidad completa y revisiones."
 }

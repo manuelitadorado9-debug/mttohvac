@@ -356,8 +356,8 @@
   };
 
   /* ---------- PWA: registro SW + actualización obligatoria segura ---------- */
-  const HVAC_APP_VERSION = '2026.12.01.2';
-  const HVAC_BUILD = '2026.12.01.2';   // lo reemplaza tools/stamp-build.mjs en cada despliegue
+  const HVAC_APP_VERSION = '2026.12.01.3';
+  const HVAC_BUILD = '2026.12.01.3';   // lo reemplaza tools/stamp-build.mjs en cada despliegue
   global.HVAC_BUILD = HVAC_BUILD;
   global.HVAC_APP_VERSION = HVAC_APP_VERSION;
   HVAC.pwa = {
@@ -468,12 +468,12 @@
           const belowMinimum = HVAC.pwa.compare(HVAC_APP_VERSION, minimum) < 0;
           const buildChanged = !!(remote.build && HVAC_BUILD !== 'dev' && String(remote.build) !== HVAC_BUILD);
           if (belowMinimum && behindLatest) {
-            HVAC.pwa.requireUpdate('version');            // solo si realmente está por debajo del mínimo y detrás de latest
+            HVAC.pwa.requireUpdate('version');
           } else if (behindLatest || buildChanged) {
             HVAC.pwa._updateRequired = false;
             HVAC.pwa._updateReason = '';
             HVAC.pwa.hideUpdateUi();
-            HVAC.pwa.requireSoftUpdate();                 // actualización normal: aviso sin bloquear
+            HVAC.pwa.requireSoftUpdate();
           } else {
             HVAC.pwa._updateRequired = false;
             HVAC.pwa._softRequired = false;

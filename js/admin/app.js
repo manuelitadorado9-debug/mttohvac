@@ -4471,7 +4471,7 @@ async function authPedirNuevaClave() {
                 ty += numberLines.length * LH + 1.2;
                 doc.setFont('helvetica', 'bold');
                 doc.setFontSize(9.5);
-                doc.text(`Valor de la factura: $ ${fmtMiles(Number(item.amount || 0), 0)}`, x + pad, ty);
+                doc.text(`Valor de la factura: $ ${fmtMiles(Number(item.amount) || 0, 0)}`, x + pad, ty);
             }
 
             const stamp = new Date().toISOString().slice(0, 10);
