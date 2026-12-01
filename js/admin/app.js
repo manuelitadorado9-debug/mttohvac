@@ -6030,13 +6030,15 @@ async function authPedirNuevaClave() {
 
             pageList.forEach(e => {
                 const latestProgress = getLatestEquipmentProgress(e);
-                let progressCell = '<span class="text-xs text-slate-400">Sin intervención</span>';
+                let progressCell = '<span class="text-[11px] text-slate-400" title="Sin intervención registrada">—</span>';
                 if (latestProgress) {
                     const m = latestProgress.metrics;
                     const state = m.total > 0 && m.done === m.total ? 'Completo' : m.done > 0 ? 'En progreso' : 'Pendiente';
-                    const stateClass = state === 'Completo' ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : state === 'En progreso' ? 'text-amber-700 bg-amber-50 border-amber-200' : 'text-slate-600 bg-slate-100 border-slate-200';
-                    const missingText = m.missing.length ? 'Ítems faltantes: ' + m.missing.join(' · ') : 'Checklist completo';
-                    progressCell = `<div title="${esc(missingText)}" class="min-w-[150px] space-y-1"><div class="flex items-center justify-between gap-2"><span class="text-[10px] font-bold px-2 py-1 rounded-full border ${stateClass}">${state}</span><span class="text-[10px] font-black text-slate-700">${m.percent}%</span></div><div class="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden"><div class="bg-teal-500 h-1.5 rounded-full" style="width:${m.percent}%"></div></div><div class="text-[10px] text-slate-500">${m.done}/${m.total} ítems · Orden ${esc(latestProgress.order.id || '—')}</div>${m.missing.length ? `<div class="text-[10px] text-amber-700">Faltan: ${esc(m.missing.slice(0,3).join(', '))}${m.missing.length > 3 ? '…' : ''}</div>` : ''}</div>`;
+                    const barColor = state === 'Completo' ? 'bg-emerald-500' : state === 'En progreso' ? 'bg-amber-500' : 'bg-slate-400';
+                    const pillClass = state === 'Completo' ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : state === 'En progreso' ? 'text-amber-700 bg-amber-50 border-amber-200' : 'text-slate-600 bg-slate-100 border-slate-200';
+                    const icon = state === 'Completo' ? '<i class="fa-solid fa-check text-[9px]"></i>' : state === 'En progreso' ? '<i class="fa-solid fa-spinner text-[9px]"></i>' : '<i class="fa-regular fa-clock text-[9px]"></i>';
+                    const tooltip = `${state} (${m.done}/${m.total} ítems) · Orden ${latestProgress.order.id || '—'}${m.missing.length ? ' · Faltan: ' + m.missing.join(', ') : ''}`;
+                    progressCell = `<div title="${esc(tooltip)}" class="eq-prog-compact"><span class="inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full border ${pillClass}">${icon} ${m.percent}%</span><div class="w-full bg-slate-200 rounded-full h-1 overflow-hidden mt-1"><div class="${barColor} h-1 rounded-full" style="width:${m.percent}%"></div></div></div>`;
                 }
                 tbody.insertAdjacentHTML('beforeend', `<tr>
                     <td class="font-bold font-mono text-teal-700 text-xs">${esc(e.code || '-')}</td>

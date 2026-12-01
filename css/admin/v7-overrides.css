@@ -45,7 +45,7 @@ html #app-main .prog-nb:hover,html #app-main .prog-quick button:hover{border-col
 .dm-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.76rem;padding:6px 2px;border-bottom:1px dashed var(--line)}.dm-row:last-child{border-bottom:0}
 /* =====================================================================
    Catálogo de Equipos HVAC: todas las columnas visibles en una sola vista
-   sin barra de desplazamiento horizontal en escritorio
+   sin barra horizontal ni superposición de códigos largos
    ===================================================================== */
 @media (min-width: 1024px) {
   #view-admin-equipment .overflow-x-auto {
@@ -59,13 +59,15 @@ html #app-main .prog-nb:hover,html #app-main .prog-quick button:hover{border-col
   }
   #view-admin-equipment table th,
   #view-admin-equipment table td {
-    padding: 9px 6px !important;
+    padding: 8px 6px !important;
     font-size: 11px !important;
     line-height: 1.3 !important;
     white-space: normal !important;
+    overflow: hidden !important;
     overflow-wrap: anywhere !important;
     word-break: break-word !important;
     vertical-align: middle !important;
+    box-sizing: border-box !important;
   }
   #view-admin-equipment table th {
     font-size: 10px !important;
@@ -73,25 +75,25 @@ html #app-main .prog-nb:hover,html #app-main .prog-quick button:hover{border-col
   }
   /* Anchos proporcionales para las 10 columnas (suma = 100%) */
   #view-admin-equipment table th:nth-child(1),
-  #view-admin-equipment table td:nth-child(1) { width: 10%; }  /* Código */
+  #view-admin-equipment table td:nth-child(1) { width: 15%; word-break: break-all !important; } /* Código */
   #view-admin-equipment table th:nth-child(2),
-  #view-admin-equipment table td:nth-child(2) { width: 11%; }  /* Cliente */
+  #view-admin-equipment table td:nth-child(2) { width: 11%; } /* Cliente */
   #view-admin-equipment table th:nth-child(3),
-  #view-admin-equipment table td:nth-child(3) { width: 14%; }  /* Nombre del Equipo */
+  #view-admin-equipment table td:nth-child(3) { width: 15%; } /* Nombre del Equipo */
   #view-admin-equipment table th:nth-child(4),
-  #view-admin-equipment table td:nth-child(4) { width: 9%; }   /* Serial */
+  #view-admin-equipment table td:nth-child(4) { width: 10%; word-break: break-all !important; } /* Serial */
   #view-admin-equipment table th:nth-child(5),
-  #view-admin-equipment table td:nth-child(5) { width: 9%; }   /* Tipo */
+  #view-admin-equipment table td:nth-child(5) { width: 9%; }  /* Tipo */
   #view-admin-equipment table th:nth-child(6),
-  #view-admin-equipment table td:nth-child(6) { width: 8%; }   /* Marca */
+  #view-admin-equipment table td:nth-child(6) { width: 8%; }  /* Marca */
   #view-admin-equipment table th:nth-child(7),
-  #view-admin-equipment table td:nth-child(7) { width: 9%; }   /* Modelo */
+  #view-admin-equipment table td:nth-child(7) { width: 9%; word-break: break-all !important; } /* Modelo */
   #view-admin-equipment table th:nth-child(8),
-  #view-admin-equipment table td:nth-child(8) { width: 7%; }   /* Capacidad */
+  #view-admin-equipment table td:nth-child(8) { width: 7%; }  /* Capacidad */
   #view-admin-equipment table th:nth-child(9),
-  #view-admin-equipment table td:nth-child(9) { width: 13%; }  /* Avance */
+  #view-admin-equipment table td:nth-child(9) { width: 7%; text-align: center; } /* Avance */
   #view-admin-equipment table th:nth-child(10),
-  #view-admin-equipment table td:nth-child(10) { width: 10%; text-align: right; white-space: nowrap !important; } /* Acciones */
+  #view-admin-equipment table td:nth-child(10) { width: 9%; text-align: right; white-space: nowrap !important; overflow: visible !important; } /* Acciones */
 
   #view-admin-equipment table td:nth-child(5) span {
     display: inline-block;
@@ -100,14 +102,20 @@ html #app-main .prog-nb:hover,html #app-main .prog-quick button:hover{border-col
     font-size: 10px !important;
     white-space: normal !important;
   }
-  #view-admin-equipment table td:nth-child(9) > div {
-    min-width: 0 !important;
+  #view-admin-equipment .eq-prog-compact {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
     width: 100%;
+    max-width: 66px;
+    margin: 0 auto;
   }
   #view-admin-equipment table td:nth-child(10) .inline-flex {
     gap: 2px !important;
   }
   #view-admin-equipment table td:nth-child(10) button {
-    padding: 5px !important;
+    width: 1.75rem !important;
+    height: 1.75rem !important;
+    padding: 0 !important;
   }
 }
