@@ -109,7 +109,10 @@
             const o = mx[r];
             const vals = OT_TYPES.map(([k, l]) => '<span>' + l + ': <b>' + (o.cur[k] ? money(o.cur[k].rate_value) : '—') + '</b></span>').join(' · ');
             return '<div class="oc-row"><div class="l"><b>' + esc(r) + '</b><span>' + vals + (o.sched ? ' · ' + o.sched + ' cambio(s) programado(s)' : '') + '</span></div>' +
-                '<button type="button" class="oc-mini" data-act="mat-edit" data-role="' + esc(r) + '">Editar</button></div>';
+                '<div class="oc-row-actions">' +
+                '<button type="button" class="oc-mini" data-act="mat-edit" data-role="' + esc(r) + '">Editar</button>' +
+                '<button type="button" class="oc-mini oc-danger" data-act="mat-del" data-role="' + esc(r) + '" title="Eliminar cargo"><i class="fa-solid fa-trash"></i> Eliminar</button>' +
+                '</div></div>';
         }).join('') || '<div class="oc-empty">Aún no hay cargos con valores. Agrega el primero.</div>';
 
         const holRows = yh.map(h => '<div class="oc-row"><div class="l"><b>' + esc(h.name) + '</b><span>' + dmy(h.holiday_date) + ' · ' + esc(dow(h.holiday_date)) + '</span></div>' +
@@ -220,6 +223,11 @@
             const on = b.dataset.active === '1';
             run('ops_client_rate_active', { p_id: b.dataset.id, p_active: on }, on ? 'Tarifa activada.' : 'Tarifa desactivada.', ['UPDATE', 'client_transport_rates', b.dataset.id]);
 
+        } else if (act === 'mat-del') {
+            const role = b.dataset.role;
+            if (!role) return;
+            if (!confirm('¿Eliminar los valores de horas extras del cargo "' + role + '"?')) return;
+            run('ops_matrix_delete', { p_role: role }, 'Cargo "' + role + '" eliminado de la matriz.', ['DELETE', 'overtime_matrix', role]);
         } else if (act === 'mat-edit') {
             const o = matrixByRole()[b.dataset.role]; if (!o) return;
             q('oc-o-role').value = b.dataset.role;

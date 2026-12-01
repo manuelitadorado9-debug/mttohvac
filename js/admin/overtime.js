@@ -67,7 +67,10 @@
                 '<td><span class="tr-st ' + cls[x.status] + '">' + esc(x.status) + '</span>' +
                     (x.reject_reason ? '<span class="tr-sub">Rechazo: ' + esc(x.reject_reason) + '</span>' : '') +
                     (x.cut_id ? '<span class="tr-sub"><i class="fa-solid fa-lock"></i> En corte</span>' : '') + '</td>' +
-                '<td>' + (x.status === 'Pendiente' ? '<div class="tr-act"><button type="button" class="ok" onclick="otDecide(\'' + esc(x.id) + '\',\'Aprobado\')">Aprobar</button><button type="button" class="no" onclick="otDecide(\'' + esc(x.id) + '\',\'Rechazado\')">Rechazar</button></div>' : '') + '</td></tr>').join('') +
+                '<td><div class="tr-act">' +
+                (x.status === 'Pendiente' ? '<button type="button" class="ok" onclick="otDecide(\'' + esc(x.id) + '\',\'Aprobado\')">Aprobar</button><button type="button" class="no" onclick="otDecide(\'' + esc(x.id) + '\',\'Rechazado\')">Rechazar</button>' : '') +
+                (!x.cut_id ? '<button type="button" class="no" style="background:#475569" title="Eliminar registro" onclick="otDelete(\'' + esc(x.id) + '\')"><i class="fa-solid fa-trash"></i></button>' : '') +
+                '</div></td></tr>').join('') +
             '</tbody></table>';
     }
 
@@ -93,6 +96,22 @@
             if (!r.ok) return showToast(r.msg, 'error');
             if (typeof registrarAuditoria === 'function') registrarAuditoria('UPDATE', 'hvac_overtime', decision + ' hora extra ' + id);
             showToast(decision === 'Aprobado' ? 'Hora extra aprobada.' : 'Hora extra rechazada.');
+        } finally { busy = false; }
+        otLoad();
+    };
+
+    window.otDelete = async function (id) {
+        if (busy) return;
+        const x = rows.find(r => String(r.id) === String(id));
+        if (x && x.cut_id) return showToast('Este registro pertenece a un corte cerrado. Revierte el corte primero.', 'error');
+        const label = x ? (x.employee_name + ' · ' + dmy(x.work_date) + ' · ' + (TYPES[x.overtime_type] || x.overtime_type)) : id;
+        if (!confirm('¿Eliminar permanentemente este registro de hora extra?\n\n' + label)) return;
+        busy = true;
+        try {
+            const r = await rpc('ops_ot_delete', Object.assign(auth(), { p_id: id }));
+            if (!r.ok) return showToast(r.msg || 'No se pudo eliminar el registro.', 'error');
+            if (typeof registrarAuditoria === 'function') registrarAuditoria('DELETE', 'hvac_overtime', 'Eliminada hora extra ' + id);
+            showToast('Registro de hora extra eliminado.');
         } finally { busy = false; }
         otLoad();
     };
