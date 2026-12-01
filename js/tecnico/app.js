@@ -2331,9 +2331,11 @@ async function authPedirNuevaClave() {
             }
             let done = 0;
             const preserveLegacyClosedEvidence = techOrderWasAlreadyClosed(order);
+            const orderRoutineType = techOrderRoutineType(order);
             ids.forEach(id => {
                 const eq = techFindEq(id) || { id, code: id, type: 'EXTRACTOR' };
-                const exec = techExecFor(order, id);
+                const rawExec = techExecFor(order, id);
+                const exec = rawExec && !rawExec.tipoRutina ? { ...rawExec, tipoRutina: orderRoutineType } : rawExec;
                 // Las ejecuciones antiguas que siguen abiertas también deben aportar foto.
                 // Órdenes históricas ya firmadas/facturadas se mantienen intactas.
                 const needsNewPhoto = !preserveLegacyClosedEvidence && exec && exec.timestamp && !techExecHasEvidencePhoto(exec);
@@ -2384,6 +2386,7 @@ async function authPedirNuevaClave() {
             const orderId = String(order.id || '').trim().toUpperCase();
             if (/^PRE(?:VENTIVO)?[-_]/.test(orderId)) return 'PREVENTIVO';
             if (/^COR(?:RECTIVO)?[-_]/.test(orderId)) return 'CORRECTIVO';
+            if (/^REV(?:ISION)?[-_]/.test(orderId)) return 'REVISION';
 
             const normalize = value => String(value || '')
                 .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
@@ -2536,9 +2539,12 @@ async function authPedirNuevaClave() {
             const allItems = [];
 
             const preserveLegacyClosedEvidence = techOrderWasAlreadyClosed(order);
+            const orderRoutineType = techOrderRoutineType(order);
+            const isRevisionOrder = orderRoutineType === 'REVISION';
             eqIds.forEach(eqId => {
                 const eq = techFindEq(eqId) || { id: eqId, code: eqId, name: 'Desconocido', type: 'HVAC' };
-                const originalExec = order.executions && (order.executions[eqId] || order.executions[eq.id] || order.executions[eq.code]);
+                const rawExec = order.executions && (order.executions[eqId] || order.executions[eq.id] || order.executions[eq.code]);
+                const originalExec = rawExec && !rawExec.tipoRutina ? { ...rawExec, tipoRutina: orderRoutineType } : rawExec;
                 const needsNewPhoto = !preserveLegacyClosedEvidence && originalExec && originalExec.timestamp && !techExecHasEvidencePhoto(originalExec);
                 const exec = needsNewPhoto ? { ...originalExec, evidenceRequired: true, evidenceRequirementVersion: 1 } : originalExec;
                 const status = getEquipmentExecutionStatus(eq, eqId, exec);
@@ -2574,8 +2580,10 @@ async function authPedirNuevaClave() {
                     </div>
                     <h3 class="e-name" style="font-size:16px;font-weight:900;margin-bottom:6px;line-height:1.3;">${esc(eq.name || '—')}</h3>
                     <p style="font-size:11px;color:var(--muted);margin-bottom:8px;">${esc(eq.type || '—')} · ${esc(eq.brand || '—')} · ${esc(eq.model || '—')}</p>
-                    <div style="font-size:11px;color:var(--muted);margin-bottom:10px;">Avance del equipo: <strong style="color:var(--text);">${getTechChecklistMetrics(eq, exec).done}/${getTechChecklistMetrics(eq, exec).total}</strong> (${getTechChecklistMetrics(eq, exec).percent}%)</div>
-                    ${getTechChecklistMetrics(eq, exec).missing.length ? `<p class="e-note"><strong>Ítems pendientes:</strong> ${esc(getTechChecklistMetrics(eq, exec).missing.join(' · '))}</p>` : ''}
+                    ${isRevisionOrder
+                        ? `<div style="font-size:11px;color:var(--muted);margin-bottom:10px;">Estado de revisión: <strong style="color:var(--text);">${status === 'done' ? 'Completada' : (status === 'progress' ? 'En progreso' : 'Pendiente por revisar')}</strong></div>`
+                        : `<div style="font-size:11px;color:var(--muted);margin-bottom:10px;">Avance del equipo: <strong style="color:var(--text);">${getTechChecklistMetrics(eq, exec, orderRoutineType).done}/${getTechChecklistMetrics(eq, exec, orderRoutineType).total}</strong> (${getTechChecklistMetrics(eq, exec, orderRoutineType).percent}%)</div>
+                           ${getTechChecklistMetrics(eq, exec, orderRoutineType).missing.length ? `<p class="e-note"><strong>Ítems pendientes:</strong> ${esc(getTechChecklistMetrics(eq, exec, orderRoutineType).missing.join(' · '))}</p>` : ''}`}
                     ${corr ? `<p class="e-note"><strong>Novedad:</strong> ${esc(exec.correctiveDesc || 'Sin descripción')}</p>` : ''}
                     <button onclick="openEquipmentExecutionModal('${String(order.id).replace(/'/g, '&#39;')}', '${String(eqId).replace(/'/g, '&#39;')}')" class="btn ${status === 'done' ? 'btn-ghost' : 'btn-primary'} btn-lg btn-block">
                         ${status === 'done' ? '<i class="fa-solid fa-pen"></i> Editar intervención' : '<i class="fa-solid fa-play"></i> Intervenir'}
@@ -3616,14 +3624,24 @@ async function authPedirNuevaClave() {
         };
 
         const ordenMetricsOriginal = getTechChecklistMetrics;
-        getTechChecklistMetrics = function(eq, exec) {
-            if (!exec || !exec.tipoRutina) return ordenMetricsOriginal.apply(this, arguments);
+        getTechChecklistMetrics = function(eq, exec, fallbackRoutineType) {
+            const activeOrd = (!fallbackRoutineType && currentExecOrderId) ? workOrders.find(o => String(o.id) === String(currentExecOrderId)) : null;
+            const rType = String((exec && exec.tipoRutina) || fallbackRoutineType || (activeOrd ? techOrderRoutineType(activeOrd) : '') || 'PREVENTIVO').trim().toUpperCase();
             // El preventivo utiliza exclusivamente los parámetros y el checklist clásicos.
-            // No sumar Voltaje/Amperaje/Presión porque esos campos no aparecen en su formulario.
-            if (exec.tipoRutina === 'PREVENTIVO') return ordenMetricsOriginal(eq, exec);
-            const normalized = { ...exec, formConfigSnapshot: { ...(exec.formConfigSnapshot || {}), params: '', checklist: '' } };
+            if (rType === 'PREVENTIVO') return ordenMetricsOriginal(eq, exec);
+            if (rType === 'REVISION') {
+                const src = exec || {};
+                const missing = ordenLecturas.filter(([k]) => !String(src[k] || '').trim()).map(([, label]) => label);
+                const evidenceRequired = !!(src && (src.evidenceRequired === true || Number(src.evidenceRequirementVersion) >= 1));
+                const hasEvidence = !!(src && (Number(src.photosCount) > 0 || ['photos', 'fotosAntes', 'fotosDespues', 'fotosAdicionales'].some(k => Array.isArray(src[k]) && src[k].some(Boolean))));
+                const total = ordenLecturas.length + (evidenceRequired ? 1 : 0);
+                const done = (ordenLecturas.length - missing.length) + (evidenceRequired && hasEvidence ? 1 : 0);
+                return { done, total, missing: [], percent: total ? Math.round(done / total * 100) : 0 };
+            }
+            const src = exec || {};
+            const normalized = { ...src, formConfigSnapshot: { ...(src.formConfigSnapshot || {}), params: '', checklist: '' } };
             const m = ordenMetricsOriginal(eq, normalized);
-            const missing = ordenLecturas.filter(([k]) => !String(exec[k] || '').trim()).map(([, label]) => label);
+            const missing = ordenLecturas.filter(([k]) => !String(src[k] || '').trim()).map(([, label]) => label);
             const total = m.total + ordenLecturas.length;
             const done = m.done + ordenLecturas.length - missing.length;
             return { done, total, missing: [...m.missing, ...missing], percent: total ? Math.round(done / total * 100) : 0 };
@@ -3635,9 +3653,10 @@ async function authPedirNuevaClave() {
             const hasEvidence = Number(exec.photosCount) > 0 || ['photos', 'fotosAntes', 'fotosDespues', 'fotosAdicionales']
                 .some(k => Array.isArray(exec[k]) && exec[k].some(Boolean));
             if (evidenceRequired && !hasEvidence) return 'progress';
-            if (!exec.tipoRutina) return ordenStatusOriginal.apply(this, arguments);
+            const activeOrd = (!exec.tipoRutina && currentExecOrderId) ? workOrders.find(o => String(o.id) === String(currentExecOrderId)) : null;
+            const rType = String(exec.tipoRutina || (activeOrd ? techOrderRoutineType(activeOrd) : '') || 'PREVENTIVO').trim().toUpperCase();
             // Para preventivo, el estado depende solo de sus parámetros y checklist originales.
-            if (exec.tipoRutina === 'PREVENTIVO') return ordenStatusOriginal(eq, eqId, exec);
+            if (rType === 'PREVENTIVO') return ordenStatusOriginal(eq, eqId, exec);
             const normalized = { ...exec, formConfigSnapshot: { ...(exec.formConfigSnapshot || {}), params: '', checklist: '' } };
             const base = ordenStatusOriginal(eq, eqId, normalized);
             const missing = ordenLecturas.some(([k]) => !String(exec[k] || '').trim());

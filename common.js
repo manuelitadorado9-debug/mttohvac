@@ -13,6 +13,30 @@
     letterhead: { header: 'membrete/encabezado.jpg', footer: 'membrete/pie.jpg' }   // rutas dentro del bucket (público)
   };
 
+
+  /* ---------- Formato numérico con punto de miles garantizado (incluye 1.000 a 9.999) ---------- */
+  HVAC.fmtNum = function (val, decimals) {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return '0';
+    const sign = num < 0 ? '-' : '';
+    const abs = Math.abs(num);
+    if (typeof decimals === 'number') {
+      const parts = abs.toFixed(decimals).split('.');
+      const grp = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+      return sign + (parts[1] ? grp + ',' + parts[1] : grp);
+    }
+    const rounded = Math.round(abs * 100) / 100;
+    const parts = String(rounded).split('.');
+    const grp = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return sign + (parts[1] ? grp + ',' + parts[1] : grp);
+  };
+  HVAC.fmtMoney = function (val) {
+    const num = Math.round(Number(val) || 0);
+    return '$ ' + HVAC.fmtNum(num, 0);
+  };
+  global.hvacFmtNum = HVAC.fmtNum;
+  global.hvacFmtMoney = HVAC.fmtMoney;
+
   /* ---------- Estado de red ---------- */
   const netCbs = [];
   HVAC.net = {
@@ -333,7 +357,7 @@
 
   /* ---------- PWA: registro SW + actualización obligatoria segura ---------- */
   const HVAC_APP_VERSION = '2026.11.27.2';
-  const HVAC_BUILD = 'root-sw-pdf-stream-lifecycle-fix-ai-recommendations-tech-badges-history-progress';   // lo reemplaza tools/stamp-build.mjs en cada despliegue
+  const HVAC_BUILD = '2026.12.01.1';   // lo reemplaza tools/stamp-build.mjs en cada despliegue
   global.HVAC_BUILD = HVAC_BUILD;
   global.HVAC_APP_VERSION = HVAC_APP_VERSION;
   HVAC.pwa = {

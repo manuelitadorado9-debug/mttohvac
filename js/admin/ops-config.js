@@ -5,7 +5,8 @@
     const ob = () => q('set-ops-body');
     const me = () => systemUsers.find(u => String(u.id) === String(activeUser));
     const isAdmin = () => { const u = me(); return !!(u && u.role === 'ADMIN'); };
-    const money = n => '$ ' + Number(n || 0).toLocaleString('es-CO');
+    const _fmtN = (typeof hvacFmtNum === 'function') ? hvacFmtNum : (v => { const n = Math.round(Number(v) || 0); return (n < 0 ? '-' : '') + Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.'); });
+    const money = n => '$ ' + _fmtN(Math.round(Number(n) || 0));
     const parseMoney = s => parseInt(String(s || '').replace(/\D/g, ''), 10) || 0;
     const dmy = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : '—'; };
     const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -75,7 +76,7 @@
             '<div class="full"><label>Nota (opcional)</label><input id="oc-c-notes" class="input-box text-xs" maxlength="160" placeholder="Ej: Sede lejana"></div>' +
             '<div class="full"><button type="button" class="mx-btn mx-btn-pri" data-act="cli-set"><i class="fa-solid fa-floppy-disk"></i> Guardar tarifa especial</button></div></div>' +
             '<div class="oc-hint">Si el cliente ya tiene tarifa con esa fecha, se actualiza. Una tarifa especial desactivada vuelve a la general.</div>' + cliRows + '</div>';
-        ['oc-g-amt', 'oc-c-amt'].forEach(id => { const el = q(id); if (el) el.addEventListener('input', () => { const n = parseMoney(el.value); el.value = n ? n.toLocaleString('es-CO') : ''; }); });
+        ['oc-g-amt', 'oc-c-amt'].forEach(id => { const el = q(id); if (el) el.addEventListener('input', () => { const n = parseMoney(el.value); el.value = n ? _fmtN(n) : ''; }); });
     }
 
     /* ---------- 1C · Horas extras y roles ---------- */
@@ -83,7 +84,7 @@
     let hYear = null;
     const num = n => Number(n || 0);
     const dow = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s)); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('es-CO', { weekday: 'short' }) : ''; };
-    const bindMoney = ids => ids.forEach(id => { const el = q(id); if (el) el.addEventListener('input', () => { const n = parseMoney(el.value); el.value = n ? n.toLocaleString('es-CO') : ''; }); });
+    const bindMoney = ids => ids.forEach(id => { const el = q(id); if (el) el.addEventListener('input', () => { const n = parseMoney(el.value); el.value = n ? _fmtN(n) : ''; }); });
 
     // Valor vigente por cargo y tipo: el más reciente con fecha <= hoy (programados se cuentan aparte)
     function matrixByRole() {
@@ -140,7 +141,7 @@
         const meal = setting('meal_night_amount', { amount: 0 }), sch = setting('schedule', { workday_end: '16:30', tolerance_end: '17:00' }), cut = setting('cut_days', { start_day: 11, end_day: 25 });
         ob().innerHTML =
             '<div class="oc-card"><h4><i class="fa-solid fa-utensils"></i> Alimentación nocturna</h4>' +
-            '<div class="oc-form"><div class="full"><label>Valor (COP)</label><input id="oc-m-amt" class="input-box text-xs" inputmode="numeric" placeholder="Ej: 20.000" autocomplete="off" value="' + (num(meal.amount) ? num(meal.amount).toLocaleString('es-CO') : '') + '"></div>' +
+            '<div class="oc-form"><div class="full"><label>Valor (COP)</label><input id="oc-m-amt" class="input-box text-xs" inputmode="numeric" placeholder="Ej: 20.000" autocomplete="off" value="' + (num(meal.amount) ? _fmtN(num(meal.amount)) : '') + '"></div>' +
             '<div class="full"><button type="button" class="mx-btn mx-btn-pri" data-act="set-meal"><i class="fa-solid fa-floppy-disk"></i> Guardar alimentación</button></div></div>' +
             '<div class="oc-hint">Valor actual: <b>' + money(meal.amount) + '</b>. Con 0 no se reconoce alimentación.</div></div>' +
 
@@ -222,7 +223,7 @@
         } else if (act === 'mat-edit') {
             const o = matrixByRole()[b.dataset.role]; if (!o) return;
             q('oc-o-role').value = b.dataset.role;
-            OT_TYPES.forEach(([k]) => { const v = o.cur[k]; q('oc-o-' + k).value = v ? num(v.rate_value).toLocaleString('es-CO') : ''; });
+            OT_TYPES.forEach(([k]) => { const v = o.cur[k]; q('oc-o-' + k).value = v ? _fmtN(num(v.rate_value)) : ''; });
             q('oc-o-role').scrollIntoView({ block: 'center', behavior: 'smooth' });
         } else if (act === 'mat-save') {
             const role = q('oc-o-role').value.trim(), date = q('oc-o-date').value;

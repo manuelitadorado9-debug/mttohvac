@@ -3,7 +3,8 @@
 (function () {
     const q = id => document.getElementById(id);
     const me = () => systemUsers.find(u => String(u.id) === String(activeUser));
-    const money = n => '$ ' + Number(n || 0).toLocaleString('es-CO');
+    const _fmtN = (typeof hvacFmtNum === 'function') ? hvacFmtNum : (v => { const n = Math.round(Number(v) || 0); return (n < 0 ? '-' : '') + Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.'); });
+    const money = n => '$ ' + _fmtN(Math.round(Number(n) || 0));
     const dmy = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : '—'; };
     const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     let rows = [], busy = false, started = false, gpsPreview = null;
@@ -112,7 +113,7 @@
     function trPreviewRender(d) {
         if (!d) return;
         const items = Array.isArray(d.items) ? d.items : [];
-        const nf = n => Number(n || 0).toLocaleString('es-CO');
+        const nf = n => _fmtN(Number(n || 0));
         const kpi = (label, value, note) => '<div class="tr-kpi"><span>' + label + '</span><b>' + nf(value) + '</b>' + (note ? '<span class="tr-preview-note">' + note + '</span>' : '') + '</div>';
         let h = '<div class="tr-preview-intro">Se compararon las parejas GPS con los transportes guardados. Solo se muestran aquí los pares que todavía no existen en el listado.</div>';
         h += '<div class="tr-kpis tr-preview-kpis">' +
@@ -410,7 +411,7 @@
                     y += rowH;
                 });
             };
-            const moneyPdf = n => '$ ' + Math.round(Number(n) || 0).toLocaleString('es-CO');
+            const moneyPdf = n => '$ ' + _fmtN(Math.round(Number(n) || 0));
 
             techs.forEach((tech, ti) => {
                 if (ti === 0) decorate(); else newPage();
@@ -638,6 +639,6 @@
         trLoad();
     };
 
-    document.addEventListener('DOMContentLoaded', () => { const a = q('tr-amt'); if (a) a.addEventListener('input', () => { const n = parseInt(a.value.replace(/\D/g, ''), 10) || 0; a.value = n ? n.toLocaleString('es-CO') : ''; }); });
+    document.addEventListener('DOMContentLoaded', () => { const a = q('tr-amt'); if (a) a.addEventListener('input', () => { const n = parseInt(a.value.replace(/\D/g, ''), 10) || 0; a.value = n ? _fmtN(n) : ''; }); });
     document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (q('trcutd-modal') && !q('trcutd-modal').classList.contains('hidden')) { trCutCloseDetail(); return; } if (q('trcut-modal') && !q('trcut-modal').classList.contains('hidden')) trCloseCuts(); else if (q('tr-modal') && !q('tr-modal').classList.contains('hidden')) trCloseNew(); });
 })();

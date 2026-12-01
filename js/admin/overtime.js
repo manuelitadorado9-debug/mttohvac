@@ -3,8 +3,9 @@
 (function () {
     const q = id => document.getElementById(id);
     const me = () => systemUsers.find(u => String(u.id) === String(activeUser));
-    const money = n => '$ ' + Number(n || 0).toLocaleString('es-CO');
-    const hrs = n => (Math.round(Number(n || 0) * 100) / 100).toLocaleString('es-CO') + ' h';
+    const _fmtN = (typeof hvacFmtNum === 'function') ? hvacFmtNum : (v => { const n = Math.round(Number(v) || 0); return (n < 0 ? '-' : '') + Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.'); });
+    const money = n => '$ ' + _fmtN(Math.round(Number(n) || 0));
+    const hrs = n => (typeof hvacFmtNum === 'function' ? hvacFmtNum(Math.round(Number(n || 0) * 100) / 100) : String(Math.round(Number(n || 0) * 100) / 100).replace('.', ',')) + ' h';
     const dmy = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : '—'; };
     const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     const hm = s => { if (!s) return '—'; const d = new Date(s); return isNaN(d) ? '—' : d.toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit', hour12: false }); };

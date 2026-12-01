@@ -167,6 +167,9 @@
         let agendaItems = [];
         let cajaMenorItems = [];
         let cajaLegalizations = [];
+        const fmtMiles = (val, dec) => (typeof hvacFmtNum === 'function')
+            ? hvacFmtNum(val, dec)
+            : (() => { const n = Math.round(Number(val) || 0); return (n < 0 ? '-' : '') + Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.'); })();
         let equipmentFormsConfig = {
             "EXTRACTOR": { name: "EXTRACTOR", params: "Voltaje (V), Amperaje (A)", checklist: "Limpieza de Filtros de Aire\nLavado de Serpentín\nAjuste de Bornes Eléctricos" },
             "MINISPLIT": { name: "MINISPLIT", params: "Voltaje (V), Amperaje (A), Presión Succión (PSI), Presión Descarga (PSI)", checklist: "Limpieza de Filtros de Aire\nLavado de Serpentín Evaporador\nLavado de Serpentín Condensador\nLimpieza de Bandeja y Desagüe\nAjuste de Bornes Eléctricos\nVerificación de Presiones y Gas" }
@@ -4077,12 +4080,12 @@ async function authPedirNuevaClave() {
             unifiedList.forEach(item => {
                 if (item.isLeg) {
                     const diff = item.capital - item.totalSpent;
-                    let diffText = diff >= 0 ? `Vuelto: $ ${diff.toLocaleString()}` : `Reembolso: $ ${Math.abs(diff).toLocaleString()}`;
+                    let diffText = diff >= 0 ? `Vuelto: $ ${fmtMiles(diff, 0)}` : `Reembolso: $ ${fmtMiles(Math.abs(diff), 0)}`;
                     tbody.insertAdjacentHTML('beforeend', `<tr class="caja-leg-row bg-purple-50/70 border-y border-purple-200">
                         <td class="font-bold text-xs text-purple-900"><i class="fa-solid fa-file-invoice-dollar text-purple-600 mr-1"></i> ${esc(item.date)}</td>
                         <td><span class="bg-purple-600 text-white px-2.5 py-1 rounded-lg text-[10px] font-black uppercase">Corte de Legalización</span></td>
                         <td class="text-xs text-purple-900 font-bold">${esc(item.concept)} <span class="text-purple-600 font-normal">(${(item.expenseIds || []).length} facturas)</span></td>
-                        <td class="font-mono font-bold text-purple-700">Recibido: $ ${(item.capital || 0).toLocaleString()} | Gastado: $ ${(item.totalSpent || 0).toLocaleString()}</td>
+                        <td class="font-mono font-bold text-purple-700">Recibido: $ ${fmtMiles(item.capital || 0, 0)} | Gastado: $ ${fmtMiles(item.totalSpent || 0, 0)}</td>
                         <td class="font-bold text-xs text-slate-700">${diffText}</td>
                         <td><span class="text-slate-400 text-xs">N/A</span></td>
                         <td class="text-right whitespace-nowrap">
@@ -4100,7 +4103,7 @@ async function authPedirNuevaClave() {
                         <td class="font-medium text-xs"><span class="block font-black text-indigo-700">${esc(item.consecutiveId)}</span><span class="text-slate-500">${esc(item.date)}</span></td>
                         <td><span class="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg text-xs font-bold">${esc(item.classification)}</span></td>
                         <td class="text-xs text-slate-800 font-medium">${item.description ? esc(item.description) : '<span class="text-slate-400 italic">Sin detalle</span>'} ${statusBadge}</td>
-                        <td class="font-mono font-bold text-rose-600">$ ${(item.amount || 0).toLocaleString()}</td>
+                        <td class="font-mono font-bold text-rose-600">$ ${fmtMiles(item.amount || 0, 0)}</td>
                         <td class="text-xs"><span class="block font-bold text-teal-700">${esc(clientName)}</span><span class="text-slate-500">Centro de Costo N.º ${esc(costCenter)}</span></td>
                         <td>${item.receiptImg ? `<button onclick="openReceiptViewer('${escJs(item.id)}')" class="text-xs text-blue-600 font-bold hover:underline inline-flex items-center gap-1"><i class="fa-solid fa-image"></i> Ver Comprobante</button>` : '<span class="text-slate-400 text-xs">Sin foto</span>'}</td>
                         <td class="text-right">
@@ -4316,7 +4319,7 @@ async function authPedirNuevaClave() {
                     <td class="font-black text-indigo-700">${esc(item.consecutiveId)}</td>
                     <td class="text-xs"><span class="block">${esc(item.date || '-')}</span><span class="font-bold text-teal-700">${esc(clientName)}</span></td>
                     <td class="text-xs">${esc(costCenter)}</td>
-                    <td class="font-mono text-xs">$ ${(Number(item.amount) || 0).toLocaleString('es-CO')}</td>
+                    <td class="font-mono text-xs">$ ${fmtMiles(Number(item.amount) || 0, 0)}</td>
                 </tr>`);
             });
             updatePrintLegalizationSelectionCount();
@@ -4468,7 +4471,7 @@ async function authPedirNuevaClave() {
                 ty += numberLines.length * LH + 1.2;
                 doc.setFont('helvetica', 'bold');
                 doc.setFontSize(9.5);
-                doc.text(`Valor de la factura: $ ${Number(item.amount || 0).toLocaleString('es-CO')}`, x + pad, ty);
+                doc.text(`Valor de la factura: $ ${fmtMiles(Number(item.amount || 0), 0)}`, x + pad, ty);
             }
 
             const stamp = new Date().toISOString().slice(0, 10);
@@ -4530,7 +4533,7 @@ async function authPedirNuevaClave() {
 
             const ids = Array.isArray(leg.expenseIds) ? leg.expenseIds : [];
             const expenses = ids.map(id => cajaMenorItems.find(c => String(c.id) === String(id))).filter(Boolean);
-            const money = n => '$ ' + Math.round(Number(n) || 0).toLocaleString('es-CO');
+            const money = n => '$ ' + fmtMiles(Math.round(Number(n) || 0), 0);
             const totalSpent = expenses.reduce((t, e) => t + (Number(e.amount) || 0), 0);
             const capital = Number(leg.capital) || 0;
             const diff = capital - totalSpent;
@@ -4706,7 +4709,7 @@ async function authPedirNuevaClave() {
             const totalSpent = pending.reduce((acc, curr) => acc + (curr.amount || 0), 0);
             document.getElementById('legalization-modal-backdrop').classList.remove('hidden');
             document.getElementById('leg-pending-count').innerText = pending.length;
-            document.getElementById('leg-total-gastado').innerText = `$ ${totalSpent.toLocaleString()}`;
+            document.getElementById('leg-total-gastado').innerText = `$ ${fmtMiles(totalSpent, 0)}`;
             document.getElementById('leg-f-concept').value = `Legalización de Caja - ${new Date().toLocaleDateString()}`;
             document.getElementById('leg-f-capital').value = totalSpent;
             document.getElementById('leg-f-date').value = new Date().toISOString().split('T')[0];
@@ -4980,7 +4983,7 @@ async function authPedirNuevaClave() {
                     <td class="font-bold text-slate-900">${esc(p.client)}</td>
                     <td class="font-semibold text-teal-700">${esc(p.periodicity)}</td>
                     <td><span class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md text-xs font-bold">${esc(p.month)}/${esc(p.year)}</span></td>
-                    <td class="font-mono font-bold text-slate-800">$ ${(p.budget || 0).toLocaleString()}</td>
+                    <td class="font-mono font-bold text-slate-800">$ ${fmtMiles(p.budget || 0, 0)}</td>
                     <td>${statusBadge}</td>
                     <td class="text-right">
                         ${p.status !== 'SCHEDULED' ? `
@@ -5121,7 +5124,7 @@ async function authPedirNuevaClave() {
             const last2 = billed.slice(0, 2);
             if (!last2.length) { refEl.innerHTML = ''; refEl.classList.add('hidden'); return; }
 
-            const fmt = v => '$ ' + Number(v).toLocaleString('es-CO');
+            const fmt = v => '$ ' + fmtMiles(Number(v) || 0, 0);
             const fmtDate = v => { const d = parseFlexDate(v); return d ? new Date(d).toLocaleDateString('es-CO', { month: 'short', year: 'numeric' }) : ''; };
 
             const a1 = Number((last2[0].invoice || {}).amount || 0);
@@ -5994,76 +5997,224 @@ async function authPedirNuevaClave() {
             document.getElementById('eq-hist-modal-subtitle').innerText = `Cliente: ${eqClientName(eq)} | Serial: ${eq.serial || 'N/A'}`;
 
             const container = document.getElementById('eq-hist-timeline-container');
-            container.innerHTML = '<div class="text-center py-10 text-slate-400 font-medium text-xs">Buscando intervenciones de este equipo…</div>';
+            container.innerHTML = '<div class="lm-empty"><i class="fa-solid fa-spinner fa-spin"></i> Cargando historial técnico completo del equipo…</div>';
 
-            // Trazabilidad liviana: solo metadatos y observaciones del equipo.
-            // Las fotos/ejecuciones completas se descargan al pulsar Revisar o generar el PDF.
+            const fmtHistDate = v => {
+                if (!v) return '-';
+                if (/^\d{4}-\d{2}-\d{2}$/.test(String(v).trim())) return String(v).trim();
+                const d = new Date(v);
+                return isNaN(d) ? String(v) : d.toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
+            };
+            const listParams = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
+            const execScore = ex => {
+                if (!ex || typeof ex !== 'object') return 0;
+                let s = 1;
+                if (ex.timestamp) s += 4;
+                if (ex.paramsValues && Object.keys(ex.paramsValues).length) s += 8;
+                if (ex.checklist && Object.keys(ex.checklist).length) s += 8;
+                if (ex.voltaje || ex.amperaje || ex.presionOtros) s += 6;
+                if (ex.notasAnaliticas || ex.conclusion || ex.observaciones_tecnicas) s += 4;
+                if (Array.isArray(ex.photos) && ex.photos.length) s += 2;
+                return s;
+            };
+
+            const remoteByOrder = new Map();
             if (navigator.onLine) {
-                const keys = [...new Set([eq.id, eq.code].filter(Boolean).map(String))];
+                const keys = [...new Set([eq.id, eq.code, typeof cloudCleanId === 'function' ? cloudCleanId(eq.id) : null].filter(Boolean).map(String))];
                 const idPath = encodeURIComponent(String(eq.id));
                 const codePath = encodeURIComponent(String(eq.code));
                 const select = [
                     'order_id:payload->>id', 'client:payload->>client',
                     'order_date:payload->>date', 'technician:payload->>technician',
+                    'technicians:payload->technicians',
                     'equipment_ids:payload->equipmentIds',
-                    'exec_obs_by_id:payload->executions->' + idPath + '->>obs',
-                    'exec_obs_by_code:payload->executions->' + codePath + '->>obs'
+                    'maintenance_type:payload->>maintenanceType',
+                    'order_type:payload->>type',
+                    'tipo_rutina:payload->>tipoRutina',
+                    'updated_at:payload->>updatedAt',
+                    'exec_by_id:payload->executions->' + idPath,
+                    'exec_by_code:payload->executions->' + codePath
                 ].join(',');
-                const found = await Promise.all(keys.map(k => supabaseFetch(
-                    'hvac_orders?select=' + select + '&order=payload->>date.desc&limit=100&payload=cs.' + encodeURIComponent(JSON.stringify({ equipmentIds: [k] })),
-                    'GET', null, null, { quiet: true })));
-                found.forEach(rows => {
-                    if (!Array.isArray(rows)) return;
-                    mergeOrderSummariesIntoList(rows.map(r => {
-                        if (!r || !r.order_id) return null;
-                        const executions = {};
-                        if (r.exec_obs_by_id != null) executions[eq.id] = { obs: r.exec_obs_by_id };
-                        if (r.exec_obs_by_code != null) executions[eq.code] = { obs: r.exec_obs_by_code };
-                        return {
-                            id: String(r.order_id), client: r.client || '', date: r.order_date || '',
-                            technician: r.technician || '', equipmentIds: Array.isArray(r.equipment_ids) ? r.equipment_ids : [],
-                            executions, _hvacSummaryOnly: true
-                        };
-                    }).filter(Boolean));
-                });
+                const fetchedSummaries = [];
+                await Promise.all(keys.map(async k => {
+                    for (let offset = 0; offset < 5000; offset += 250) {
+                        const rows = await supabaseFetch(
+                            'hvac_orders?select=' + select + '&order=payload->>date.desc&limit=250&offset=' + offset + '&payload=cs.' + encodeURIComponent(JSON.stringify({ equipmentIds: [k] })),
+                            'GET', null, null, { quiet: true, noStore: true }
+                        );
+                        if (!Array.isArray(rows) || !rows.length) break;
+                        rows.forEach(r => {
+                            if (!r || !r.order_id) return;
+                            const oid = String(r.order_id);
+                            const exObj = (r.exec_by_id && typeof r.exec_by_id === 'object') ? r.exec_by_id
+                                : ((r.exec_by_code && typeof r.exec_by_code === 'object') ? r.exec_by_code : null);
+                            const executions = {};
+                            if (r.exec_by_id && typeof r.exec_by_id === 'object') executions[eq.id] = r.exec_by_id;
+                            if (r.exec_by_code && typeof r.exec_by_code === 'object') executions[eq.code] = r.exec_by_code;
+                            const summaryOrder = {
+                                id: oid,
+                                client: r.client || '',
+                                date: r.order_date || '',
+                                technician: r.technician || '',
+                                technicians: Array.isArray(r.technicians) ? r.technicians : undefined,
+                                equipmentIds: Array.isArray(r.equipment_ids) ? r.equipment_ids : [],
+                                maintenanceType: r.maintenance_type || '',
+                                type: r.order_type || '',
+                                tipoRutina: r.tipo_rutina || '',
+                                updatedAt: r.updated_at || '',
+                                executions,
+                                _hvacSummaryOnly: true
+                            };
+                            fetchedSummaries.push(summaryOrder);
+                            const prev = remoteByOrder.get(oid);
+                            if (!prev || execScore(exObj) >= execScore(prev.exec)) {
+                                remoteByOrder.set(oid, { order: summaryOrder, exec: exObj });
+                            }
+                        });
+                        if (rows.length < 250) break;
+                    }
+                }));
+                if (fetchedSummaries.length) mergeOrderSummariesIntoList(fetchedSummaries);
             }
 
-            container.innerHTML = '';
-            const historyRecords = [];
-            workOrders.forEach(order => {
-                const ex = order.executions || {};
+            const historyMap = new Map();
+            const considerOrder = (order, extraExec) => {
+                if (!order || !order.id) return;
+                const exMap = order.executions || {};
                 const ids = (order.equipmentIds || []).map(String);
-                let exec = null;
-                if (ids.includes(String(eq.id))) exec = ex[eq.id] || ex[eq.code];
-                else if ((ids.includes(String(eq.code)) || !ids.length) && eqBelongsToClient(eq, order.client)) exec = ex[eq.code]; // códigos repetidos entre clientes: solo el mismo cliente
-                if (exec) historyRecords.push({ orderId: order.id, date: order.date, technician: order.technician, exec, order });
+                let localExec = null;
+                if (ids.includes(String(eq.id))) localExec = exMap[eq.id] || exMap[eq.code];
+                else if ((ids.includes(String(eq.code)) || !ids.length) && eqBelongsToClient(eq, order.client)) localExec = exMap[eq.code] || exMap[eq.id];
+                const bestExec = execScore(extraExec) > execScore(localExec) ? extraExec : (localExec || extraExec);
+                const includedInOrder = ids.includes(String(eq.id)) || (ids.includes(String(eq.code)) && eqBelongsToClient(eq, order.client));
+                if (!bestExec && !includedInOrder) return;
+                const oid = String(order.id);
+                const prev = historyMap.get(oid);
+                if (!prev || execScore(bestExec) > execScore(prev.exec)) {
+                    historyMap.set(oid, {
+                        orderId: oid,
+                        date: order.date || '',
+                        technician: (Array.isArray(order.technicians) && order.technicians.length ? order.technicians.join(', ') : order.technician) || '-',
+                        exec: bestExec,
+                        order
+                    });
+                }
+            };
+
+            workOrders.forEach(order => {
+                const rem = remoteByOrder.get(String(order && order.id));
+                considerOrder(order, rem ? rem.exec : null);
+            });
+            remoteByOrder.forEach(({ order, exec }) => considerOrder(order, exec));
+
+            const historyRecords = [...historyMap.values()].sort((a, b) => {
+                const ta = new Date((a.exec && a.exec.timestamp) || a.date || 0).getTime() || 0;
+                const tb = new Date((b.exec && b.exec.timestamp) || b.date || 0).getTime() || 0;
+                if (tb !== ta) return tb - ta;
+                return compareOrdersDesc(a.order, b.order);
             });
 
-            historyRecords.sort((a, b) => compareOrdersDesc(a.order, b.order));
-
             if (historyRecords.length === 0) {
-                container.innerHTML = `<div class="text-center py-10 text-slate-400 font-medium text-xs bg-slate-50 rounded-2xl border border-slate-100">Este equipo no registra intervenciones técnicas guardadas todavía.</div>`;
+                container.innerHTML = `<div class="lm-empty"><i class="fa-regular fa-folder-open"></i> Este equipo no registra intervenciones técnicas guardadas todavía.</div>`;
                 return;
             }
 
-            historyRecords.forEach(item => {
+            const renderTechDetail = (item, idx, total) => {
+                const o = item.order || {};
                 const ex = item.exec;
-                container.insertAdjacentHTML('beforeend', `
-                    <div class="p-4 bg-white border border-slate-200/80 rounded-2xl shadow-sm space-y-2.5">
-                        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-                            <div>
+                const pdfBtn = `<button type="button" onclick="generateSingleEquipmentPDF('${escJs(item.orderId)}', '${escJs(eq.id)}')" class="bg-purple-600 hover:bg-purple-700 text-white font-bold text-[11px] px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 transition shadow-sm"><i class="fa-solid fa-file-pdf"></i> PDF de este Equipo</button>`;
+
+                if (!ex) {
+                    return `<section class="lm-history-item">
+                        <div class="lm-top-bar">
+                            <div class="flex items-center flex-wrap gap-2">
                                 <span class="font-mono font-bold text-xs text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg">Orden: ${esc(item.orderId)}</span>
-                                <span class="text-xs text-slate-500 ml-2"><i class="fa-solid fa-calendar text-teal-600"></i> ${esc(item.date)}</span>
+                                <span class="text-xs" style="color:var(--muted)"><i class="fa-solid fa-calendar text-teal-600"></i> ${esc(fmtHistDate(item.date))}</span>
                             </div>
-                            <button onclick="generateSingleEquipmentPDF('${escJs(item.orderId)}', '${escJs(eq.id)}')" class="bg-purple-600 hover:bg-purple-700 text-white font-bold text-[11px] px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition shadow-sm">
-                                <i class="fa-solid fa-file-pdf"></i> PDF de este Equipo
-                            </button>
                         </div>
-                        <p class="text-xs text-slate-700"><strong>Técnico:</strong> ${esc(item.technician)}</p>
-                        <p class="text-xs text-slate-600 bg-slate-50 p-2 rounded-xl"><strong>Observaciones:</strong> ${esc(ex.obs || 'Sin observaciones registradas.')}</p>
+                        <div class="lm-meta"><span>Técnico: <b>${esc(item.technician)}</b></span></div>
+                        <div class="lm-note">La orden incluye este equipo, pero aún no tiene una ejecución técnica individual guardada.</div>
+                    </section>`;
+                }
+
+                const typeRaw = String(ex.tipoRutina || (typeof billingRoutineType === 'function' ? billingRoutineType(o) : (o.maintenanceType || o.type || ''))).toUpperCase();
+                const typeName = typeRaw.includes('COR') ? 'Correctivo' : (typeRaw.includes('REV') ? 'Revisión' : 'Preventivo');
+                const typeKey = typeof resolveFormTypeKey === 'function' ? resolveFormTypeKey(ex.typeKey || eq.type) : String((eq && eq.type) || 'EXTRACTOR').trim().toUpperCase();
+                const cfg = ex.formConfigSnapshot || equipmentFormsConfig[typeKey] || equipmentFormsConfig.EXTRACTOR || { params: '', checklist: '' };
+                const pNames = listParams(cfg.params);
+                const cNames = String(cfg.checklist || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+                const pv = ex.paramsValues || {};
+                const hasExtReadings = !!(String(ex.voltaje || '').trim() || String(ex.amperaje || '').trim() || String(ex.presionOtros || '').trim());
+
+                let paramsHtml = '<div class="lm-sec">Parámetros registrados</div>';
+                if (pNames.length) {
+                    paramsHtml += '<table class="lm-tbl"><thead><tr><th>Parámetro</th><th>Valor registrado</th></tr></thead><tbody>' +
+                        pNames.map((n, i) => `<tr><td>${esc(n)}</td><td class="v">${esc(pv['param_' + i] ?? ex['param_' + i] ?? '-')}</td></tr>`).join('') +
+                        '</tbody></table>';
+                } else if (hasExtReadings || typeName !== 'Preventivo') {
+                    paramsHtml += '<table class="lm-tbl"><thead><tr><th>Parámetro</th><th>Valor registrado</th></tr></thead><tbody>' +
+                        `<tr><td>Voltaje (V)</td><td class="v">${esc(ex.voltaje || '-')}</td></tr>` +
+                        `<tr><td>Amperaje (A)</td><td class="v">${esc(ex.amperaje || '-')}</td></tr>` +
+                        `<tr><td>Presión / Otros</td><td class="v">${esc(ex.presionOtros || '-')}</td></tr>` +
+                        '</tbody></table>';
+                } else {
+                    paramsHtml += '<div class="lm-note">Sin parámetros registrados.</div>';
+                }
+
+                let chkHtml = '';
+                if (cNames.length) {
+                    const ck = ex.checklist || {};
+                    chkHtml = '<div class="lm-sec">Check-list</div>' + cNames.map((n, i) => {
+                        const ok = !!(ck['chk_' + (i + 1)] || ck['check_' + (i + 1)] || ck[i]);
+                        return `<div class="lm-chk"><i class="fa-solid ${ok ? 'fa-circle-check ok' : 'fa-circle-minus no'}"></i><span>${esc(n)}</span></div>`;
+                    }).join('');
+                }
+
+                const obsParts = [];
+                [ex.notasAnaliticas, ex.observaciones_tecnicas, ex.observaciones, ex.notas_tecnicas, ex.obs, ex.notes].forEach(val => {
+                    const clean = String(val || '').trim();
+                    if (clean && !obsParts.includes(clean)) obsParts.push(clean);
+                });
+                const obsText = obsParts.join('\n\n') || 'Sin observaciones registradas.';
+                let obsHtml = `<div class="lm-sec">Observaciones y hallazgos</div><div class="lm-note">${esc(obsText)}</div>`;
+                if (String(ex.conclusion || '').trim()) {
+                    obsHtml += `<div class="lm-sec">Conclusión</div><div class="lm-note">${esc(String(ex.conclusion).trim())}</div>`;
+                }
+
+                let corrHtml = '';
+                if (ex.corrective || ex.correctiveDesc) {
+                    corrHtml = `<div class="lm-sec">Novedad / correctivo reportado</div><div class="lm-note warn">${esc(ex.correctiveDesc || 'Se reportó un correctivo.')}</div>`;
+                }
+
+                const uniquePhotos = hvacAdminExecPhotos(ex);
+                const nPh = uniquePhotos.length || (Number(ex.photosCount) || 0);
+                const phHtml = nPh ? `<div class="lm-meta" style="margin-top:10px;margin-bottom:0"><span><i class="fa-solid fa-camera"></i> ${nPh} foto(s) registradas</span></div>` : '';
+                const partialHtml = ex.partial ? `<div class="lm-note warn" style="margin-bottom:8px">Registro en progreso (incompleto).</div>` : '';
+
+                return `<section class="lm-history-item">
+                    <div class="lm-top-bar">
+                        <div class="flex items-center flex-wrap gap-2">
+                            <span class="font-mono font-bold text-xs text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg">Orden: ${esc(item.orderId)}</span>
+                            <span class="text-xs" style="color:var(--muted)"><i class="fa-solid fa-calendar text-teal-600"></i> ${esc(fmtHistDate(ex.timestamp || item.date))}</span>
+                        </div>
+                        ${pdfBtn}
                     </div>
-                `);
-            });
+                    <div class="lm-meta">
+                        <span class="lm-ro"><i class="fa-solid fa-lock"></i> Intervención ${idx + 1} de ${total}</span>
+                        <span>Tipo: <b>${esc(typeName)}</b></span>
+                        <span>Técnico: <b>${esc(item.technician)}</b></span>
+                    </div>
+                    ${partialHtml}
+                    ${paramsHtml}
+                    ${chkHtml}
+                    ${obsHtml}
+                    ${corrHtml}
+                    ${phHtml}
+                </section>`;
+            };
+
+            container.innerHTML = `<div class="lm-meta" style="margin-bottom:8px"><b>${historyRecords.length} intervención(es) encontradas</b><span>Preventivos · Correctivos · Revisiones</span></div>` +
+                historyRecords.map((item, idx) => renderTechDetail(item, idx, historyRecords.length)).join('');
         }
 
         function closeEquipmentHistoryModal() {
@@ -7534,7 +7685,7 @@ async function authPedirNuevaClave() {
             document.getElementById('billing-filter-type').value = 'ALL';
             renderBillingModule();
         }
-        const billingMoney = n => '$ ' + Number(n || 0).toLocaleString();
+        const billingMoney = n => '$ ' + fmtMiles(Number(n || 0), 0);
         const billingMonthLabel = k => { const [y, m] = k.split('-'); return new Date(+y, +m - 1, 1).toLocaleDateString('es', { month: 'long', year: 'numeric' }); };
 
         // Si faltan partes de una matriz en memoria (histórico paginado), las trae una vez y repinta
@@ -7821,8 +7972,8 @@ async function authPedirNuevaClave() {
                     <td class="px-2 py-2 align-top">${esc(item.concept || '-')}</td>
                     <td class="px-2 py-2 align-top">${esc(item.number || '-')}</td>
                     <td class="px-2 py-2 align-top">${esc(item.date || '-')}</td>
-                    <td class="px-2 py-2 align-top text-right">${item.amount == null ? '-' : Number(item.amount).toLocaleString('es-CO')}</td>
-                    <td class="px-2 py-2 align-top text-right">${Number(item.expenses || 0).toLocaleString('es-CO')}</td>
+                    <td class="px-2 py-2 align-top text-right">${item.amount == null ? '-' : fmtMiles(Number(item.amount), 0)}</td>
+                    <td class="px-2 py-2 align-top text-right">${fmtMiles(Number(item.expenses || 0), 0)}</td>
                     <td class="px-2 py-2 align-top">${statusHtml}</td>
                 </tr>`;
             }).join('');
@@ -8137,7 +8288,7 @@ async function authPedirNuevaClave() {
                 acc.expenses += Number(inv.expenses || 0);
                 return acc;
             }, { amount: 0, expenses: 0 });
-            const fmt = value => '$ ' + Number(value || 0).toLocaleString('es-CO');
+            const fmt = value => '$ ' + fmtMiles(Number(value || 0), 0);
             summary.innerHTML = `
                 <div class="rounded-xl border border-indigo-100 bg-indigo-50/70 p-3"><span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700">Facturas manuales</span><p class="text-xl font-black text-indigo-900 mt-1">${all.length}</p></div>
                 <div class="rounded-xl border border-slate-200 bg-slate-50 p-3"><span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Valor facturado</span><p class="text-lg font-black text-slate-900 mt-1">${fmt(total.amount)}</p></div>
@@ -8393,8 +8544,8 @@ async function authPedirNuevaClave() {
                     <td>${esc(o.date)}</td>
                     <td class="text-xs">${billedOn ? esc(billedOn) : '<span class="text-slate-400">-</span>'}</td>
                     <td class="font-mono font-bold text-xs">${esc(inv.number || '-')}</td>
-                    <td class="font-bold text-slate-900">$ ${Number(inv.amount || 0).toLocaleString()}</td>
-                    <td class="font-bold text-rose-600">$ ${Number(inv.expenses || 0).toLocaleString()}</td>
+                    <td class="font-bold text-slate-900">$ ${fmtMiles(Number(inv.amount || 0), 0)}</td>
+                    <td class="font-bold text-rose-600">$ ${fmtMiles(Number(inv.expenses || 0), 0)}</td>
                     <td>${(inv.pdfUrl || inv.pdfData) ? `<button onclick="downloadInvoicePDF('${escJs(o.id)}')" class="text-xs text-blue-600 font-bold hover:underline inline-flex items-center gap-1"><i class="fa-solid fa-file-pdf"></i> Descargar</button>` : '<span class="text-slate-400 text-xs font-medium">Sin PDF</span>'}</td>
                     <td class="text-right">
                         <div class="inline-flex items-center justify-end gap-1.5 flex-wrap">
@@ -8461,8 +8612,8 @@ async function authPedirNuevaClave() {
             const inv = match.invoice;
             const date = inv.date ? new Date(inv.date).toLocaleDateString('es-CO') : 'fecha no disponible';
             detail.textContent = `Referencia: ${match.order.id} · Factura ${inv.number || 'sin número'} · ${date} · Coincidencia de equipos: ${Math.round(match.similarity * 100)}%.`;
-            document.getElementById('inv-smart-amount').textContent = '$ ' + Number(inv.amount || 0).toLocaleString('es-CO');
-            document.getElementById('inv-smart-expenses').textContent = '$ ' + Number(inv.expenses || 0).toLocaleString('es-CO');
+            document.getElementById('inv-smart-amount').textContent = '$ ' + fmtMiles(Number(inv.amount || 0), 0);
+            document.getElementById('inv-smart-expenses').textContent = '$ ' + fmtMiles(Number(inv.expenses || 0), 0);
             box.classList.remove('hidden');
         }
         function applyInvoiceSuggestion(field) {
@@ -8750,11 +8901,11 @@ async function authPedirNuevaClave() {
                 const percent = has && projected > 0 ? actual / projected * 100 : null;
                 const diffClass = difference == null ? 'text-slate-400' : difference >= 0 ? 'text-emerald-600' : 'text-rose-600';
                 const monthLabel = (FIN_PROJ_MONTHS[month - 1] || 'Mes') + (periodType === 'ALL' ? ' ' + year : '');
-                body.insertAdjacentHTML('beforeend', `<tr><td class="font-bold capitalize">${monthLabel}</td><td class="text-right font-mono">${has ? '$ ' + projected.toLocaleString('es-CO') : '<span class="text-slate-400">Sin proyección</span>'}</td><td class="text-right font-mono font-bold">$ ${actual.toLocaleString('es-CO')}</td><td class="text-right font-mono font-bold ${diffClass}">${has ? (difference < 0 ? '- $ ' + Math.abs(difference).toLocaleString('es-CO') : '$ ' + difference.toLocaleString('es-CO')) : '—'}</td><td class="text-right font-bold">${percent == null ? '—' : percent.toFixed(1).replace('.', ',') + '%'}</td></tr>`);
+                body.insertAdjacentHTML('beforeend', `<tr><td class="font-bold capitalize">${monthLabel}</td><td class="text-right font-mono">${has ? '$ ' + fmtMiles(projected, 0) : '<span class="text-slate-400">Sin proyección</span>'}</td><td class="text-right font-mono font-bold">$ ${fmtMiles(actual, 0)}</td><td class="text-right font-mono font-bold ${diffClass}">${has ? (difference < 0 ? '- $ ' + fmtMiles(Math.abs(difference), 0) : '$ ' + fmtMiles(difference, 0)) : '—'}</td><td class="text-right font-bold">${percent == null ? '—' : percent.toFixed(1).replace('.', ',') + '%'}</td></tr>`);
             });
             if (!keys.length) body.innerHTML = '<tr><td colspan="5" class="text-center text-slate-400 text-xs py-5">No hay meses con proyección ni facturación para el periodo seleccionado.</td></tr>';
 
-            const fmt = n => '$ ' + Number(n || 0).toLocaleString('es-CO');
+            const fmt = n => '$ ' + fmtMiles(Number(n || 0), 0);
             const completeProjection = keys.length > 0 && projectedCount === keys.length;
             const projectedEl = document.getElementById('fin-proj-total');
             const actualEl = document.getElementById('fin-actual-total');
@@ -9054,9 +9205,9 @@ async function authPedirNuevaClave() {
                     <td class="text-xs font-bold">${esc(maintenanceTypeLabel)}</td>
                     <td>${dateCell}</td>
                     <td class="font-mono font-bold text-xs">${esc(inv.number || '-')}</td>
-                    <td class="font-bold text-slate-900">$ ${billed.toLocaleString('es-CO')}</td>
-                    <td class="font-bold text-rose-600">$ ${expenses.toLocaleString('es-CO')}</td>
-                    <td class="font-bold text-emerald-600">$ ${net.toLocaleString('es-CO')}</td>
+                    <td class="font-bold text-slate-900">$ ${fmtMiles(billed, 0)}</td>
+                    <td class="font-bold text-rose-600">$ ${fmtMiles(expenses, 0)}</td>
+                    <td class="font-bold text-emerald-600">$ ${fmtMiles(net, 0)}</td>
                     <td class="font-bold text-teal-600">${margin}%</td>
                 </tr>`);
             });
@@ -9067,9 +9218,9 @@ async function authPedirNuevaClave() {
 
             const netTotal = totalBilled - totalExpenses;
             const totalMargin = totalBilled > 0 ? Math.round((netTotal / totalBilled) * 100) : 0;
-            document.getElementById('kpi-fin-billed').innerText = `$ ${totalBilled.toLocaleString('es-CO')}`;
-            document.getElementById('kpi-fin-expenses').innerText = `$ ${totalExpenses.toLocaleString('es-CO')}`;
-            document.getElementById('kpi-fin-net').innerText = `$ ${netTotal.toLocaleString('es-CO')}`;
+            document.getElementById('kpi-fin-billed').innerText = `$ ${fmtMiles(totalBilled, 0)}`;
+            document.getElementById('kpi-fin-expenses').innerText = `$ ${fmtMiles(totalExpenses, 0)}`;
+            document.getElementById('kpi-fin-net').innerText = `$ ${fmtMiles(netTotal, 0)}`;
             document.getElementById('kpi-fin-margin').innerText = `${totalMargin}%`;
             renderFinancialProjectionComparison();
             applyAppFeatureVisibility();

@@ -9,7 +9,7 @@
   function zoneList(){return hvacGroupEquipmentByZone(checkedIds());}
   function zkey(g){return g.zoneId||'__NO_ZONE__';}
   function isEditing(){return (typeof nrEditingId!=='undefined')&&nrEditingId!==null;}
-  function money(n){return '$'+Math.round(Number(n)||0).toLocaleString('es-CO');}
+  function money(n){var v=Math.round(Number(n)||0);return '$'+(typeof hvacFmtNum==='function'?hvacFmtNum(v,0):(v<0?'-':'')+Math.abs(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g,'.'));}
   function eqCount(zs){return zs.reduce(function(a,z){return a+z.ids.length;},0);}
   function periodMatrices(){
     var c=($('nr-client')||{}).value, d=($('nr-date')||{}).value; if(!c||!d) return [];

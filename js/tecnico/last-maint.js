@@ -71,11 +71,15 @@
     const techs=(o.technicians&&o.technicians.length?o.technicians.join(', '):o.technician)||'-';
     let h='<div class="lm-meta"><span class="lm-ro"><i class="fa-solid fa-lock"></i> Solo lectura</span><span>Tipo: <b>'+esc(typeName)+'</b></span><span>Fecha: <b>'+esc(dt(ex.timestamp||o.date))+'</b></span><span>Técnico: <b>'+esc(techs)+'</b></span><span>Orden: <b>'+esc(o.id)+'</b></span></div>';
     if(ex.partial) h+='<div class="mx-alert warn" style="margin:0 0 8px">Registro en progreso (incompleto).</div>';
+    const hasExt=!!(String(ex.voltaje||'').trim()||String(ex.amperaje||'').trim()||String(ex.presionOtros||'').trim());
     h+='<div class="lm-sec">Parámetros registrados</div>';
-    if(pNames.length){h+='<table class="lm-tbl"><thead><tr><th>Parámetro</th><th>Valor anterior</th></tr></thead><tbody>';pNames.forEach((n,i)=>h+='<tr><td>'+esc(n)+'</td><td class="v">'+esc(pv['param_'+i]??'-')+'</td></tr>');h+='</tbody></table>';}else h+='<div class="lm-empty">Sin parámetros registrados.</div>';
+    if(pNames.length){h+='<table class="lm-tbl"><thead><tr><th>Parámetro</th><th>Valor anterior</th></tr></thead><tbody>';pNames.forEach((n,i)=>h+='<tr><td>'+esc(n)+'</td><td class="v">'+esc(pv['param_'+i]??ex['param_'+i]??'-')+'</td></tr>');h+='</tbody></table>';}
+    else if(hasExt||typeName!=='Preventivo'){h+='<table class="lm-tbl"><thead><tr><th>Parámetro</th><th>Valor anterior</th></tr></thead><tbody><tr><td>Voltaje (V)</td><td class="v">'+esc(ex.voltaje||'-')+'</td></tr><tr><td>Amperaje (A)</td><td class="v">'+esc(ex.amperaje||'-')+'</td></tr><tr><td>Presión / Otros</td><td class="v">'+esc(ex.presionOtros||'-')+'</td></tr></tbody></table>';}
+    else h+='<div class="lm-empty">Sin parámetros registrados.</div>';
     if(cNames.length){h+='<div class="lm-sec">Check-list</div>';const ck=ex.checklist||{};cNames.forEach((n,i)=>{const ok=!!(ck['chk_'+(i+1)]||ck['check_'+(i+1)]||ck[i]);h+='<div class="lm-chk"><i class="fa-solid '+(ok?'fa-circle-check ok':'fa-circle-minus no')+'"></i><span>'+esc(n)+'</span></div>';});}
-    const obs=ex.observaciones_tecnicas||ex.observaciones||ex.notas_tecnicas||ex.obs||ex.notes||'';
-    h+='<div class="lm-sec">Observaciones y hallazgos</div><div class="lm-note">'+esc(String(obs).trim()||'Sin observaciones registradas.')+'</div>';
+    const obsParts=[];[ex.notasAnaliticas,ex.observaciones_tecnicas,ex.observaciones,ex.notas_tecnicas,ex.obs,ex.notes].forEach(v=>{const c=String(v||'').trim();if(c&&!obsParts.includes(c))obsParts.push(c);});
+    h+='<div class="lm-sec">Observaciones y hallazgos</div><div class="lm-note">'+esc(obsParts.join('\n\n')||'Sin observaciones registradas.')+'</div>';
+    if(String(ex.conclusion||'').trim())h+='<div class="lm-sec">Conclusión</div><div class="lm-note">'+esc(String(ex.conclusion).trim())+'</div>';
     if(ex.corrective||ex.correctiveDesc)h+='<div class="lm-sec">Novedad / correctivo reportado</div><div class="lm-note warn">'+esc(ex.correctiveDesc||'Se reportó un correctivo.')+'</div>';
     const nPh=Array.isArray(ex.photos)?ex.photos.length:(Number(ex.photosCount)||0);if(nPh)h+='<div class="lm-meta"><span><i class="fa-solid fa-camera"></i> '+nPh+' foto(s) registradas</span></div>';
     return h;
