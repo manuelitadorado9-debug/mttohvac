@@ -86,46 +86,143 @@
     const dow = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s)); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('es-CO', { weekday: 'short' }) : ''; };
     const bindMoney = ids => ids.forEach(id => { const el = q(id); if (el) el.addEventListener('input', () => { const n = parseMoney(el.value); el.value = n ? _fmtN(n) : ''; }); });
 
-    // Valor vigente por cargo y tipo: el más reciente con fecha <= hoy (programados se cuentan aparte)
-    function matrixByRole() {
+    // Cálculo legal colombiano vigente (Ley 2101 de 2021: 210 h/mes; Ley 2466 de 2025: +90% dom/fest hasta 30/06/2027, +100% desde 01/07/2027)
+    const OT_DIVISOR = 210;
+    const OT_DOM_100_DATE = '2027-07-01';
+    let empOtManual = false;
+
+    function otLawRates(salary, refDate) {
+        const sal = Number(salary || 0);
+        const d = String(refDate || today());
+        const is100 = d >= OT_DOM_100_DATE;
+        const domMult = is100 ? 2.00 : 1.90;
+        const ho = sal > 0 ? sal / OT_DIVISOR : 0;
+        return {
+            is100,
+            domPct: is100 ? 100 : 90,
+            ho: Math.round(ho),
+            diurna: Math.round(ho * 1.25),
+            nocturna: Math.round(ho * 1.75),
+            dominical: Math.round(ho * domMult),
+            festiva: Math.round(ho * domMult)
+        };
+    }
+
+    function empOvertimeByTech() {
         const t = today(), out = {};
-        (cfg.overtime_matrix || []).forEach(r => {
-            const o = out[r.role_name] = out[r.role_name] || { cur: {}, sched: 0 };
+        (cfg.employee_overtime_rates || []).forEach(r => {
+            const id = String(r.employee_id || '');
+            if (!id) return;
+            const o = out[id] = out[id] || { cur: null, latest: null, sched: 0 };
+            if (!o.latest || r.effective_date > o.latest.effective_date) o.latest = r;
             if (r.effective_date > t) { o.sched++; return; }
-            const c = o.cur[r.overtime_type];
-            if (!c || r.effective_date > c.effective_date) o.cur[r.overtime_type] = r;
+            if (!o.cur || r.effective_date > o.cur.effective_date) o.cur = r;
         });
         return out;
     }
 
+    function empOtApplyMode() {
+        const btn = q('oc-o-manage');
+        OT_TYPES.forEach(([k]) => {
+            const inp = q('oc-o-' + k);
+            if (!inp) return;
+            inp.readOnly = !empOtManual;
+            inp.classList.toggle('oc-locked', !empOtManual);
+        });
+        if (btn) {
+            btn.classList.toggle('is-active', empOtManual);
+            btn.innerHTML = empOtManual
+                ? '<i class="fa-solid fa-rotate-left"></i> Volver a automático'
+                : '<i class="fa-solid fa-sliders"></i> Gestionar';
+        }
+    }
+
+    function empOtRecalcPreview() {
+        const sal = parseMoney((q('oc-o-salary') || {}).value);
+        const dt = (q('oc-o-date') || {}).value || today();
+        const calc = otLawRates(sal, dt);
+        const hoEl = q('oc-o-ho-val');
+        if (hoEl) hoEl.textContent = sal > 0 ? money(calc.ho) + '/h' : '—';
+        const domLbl = q('oc-o-dom-lbl'), fesLbl = q('oc-o-fes-lbl');
+        if (domLbl) domLbl.textContent = 'Dominical (+' + calc.domPct + '%)';
+        if (fesLbl) fesLbl.textContent = 'Festiva (+' + calc.domPct + '%)';
+        const notice = q('oc-o-law-notice');
+        if (notice) {
+            const activeNow = today() >= OT_DOM_100_DATE;
+            if (activeNow || calc.is100) {
+                notice.className = 'oc-law-banner is-active';
+                notice.innerHTML = '<i class="fa-solid fa-bell"></i><div><b>Actualización legal vigente (Ley 2466 de 2025):</b> A partir del <b>01/07/2027</b> el recargo dominical y festivo se calcula automáticamente al <b>100% (× 2,00)</b> sobre la hora ordinaria.</div>';
+            } else {
+                notice.className = 'oc-law-banner';
+                notice.innerHTML = '<i class="fa-solid fa-scale-balanced"></i><div><b>Ley vigente Colombia:</b> Divisor <b>210 h/mes</b> (42 h/sem) · Diurna +25% · Nocturna +75% · Dominical/Festiva <b>+90% (× 1,90)</b>. El <b>01/07/2027</b> subirá automáticamente a <b>+100% (× 2,00)</b> con notificación en pantalla.</div>';
+            }
+        }
+        if (!empOtManual) {
+            OT_TYPES.forEach(([k]) => {
+                const inp = q('oc-o-' + k);
+                if (inp) inp.value = sal > 0 ? _fmtN(calc[k]) : '';
+            });
+        }
+    }
+
     function renderOvertime() {
-        const t = today(), mx = matrixByRole(), roles = Object.keys(mx).sort((a, b) => a.localeCompare(b, 'es'));
+        const t = today(), byTech = empOvertimeByTech();
+        empOtManual = false;
         const hol = cfg.holidays || [];
         if (!hYear) hYear = +t.slice(0, 4);
         const years = [...new Set(hol.map(h => +String(h.holiday_date).slice(0, 4)).concat([hYear, +t.slice(0, 4), +t.slice(0, 4) + 1]))].sort();
         const yh = hol.filter(h => String(h.holiday_date).startsWith(String(hYear)));
 
-        const roleRows = roles.map(r => {
-            const o = mx[r];
-            const vals = OT_TYPES.map(([k, l]) => '<span>' + l + ': <b>' + (o.cur[k] ? money(o.cur[k].rate_value) : '—') + '</b></span>').join(' · ');
-            return '<div class="oc-row"><div class="l"><b>' + esc(r) + '</b><span>' + vals + (o.sched ? ' · ' + o.sched + ' cambio(s) programado(s)' : '') + '</span></div>' +
+        const activeTechs = (typeof systemUsers !== 'undefined' ? systemUsers : [])
+            .filter(u => u && u.role !== 'ADMIN' && (typeof isUserActive !== 'function' || isUserActive(u)))
+            .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'es'));
+
+        const techIds = Object.keys(byTech).sort((a, b) => {
+            const na = (byTech[a].cur || byTech[a].latest || {}).employee_name || a;
+            const nb = (byTech[b].cur || byTech[b].latest || {}).employee_name || b;
+            return na.localeCompare(nb, 'es');
+        });
+
+        const techRows = techIds.map(id => {
+            const o = byTech[id], rec = o.cur || o.latest;
+            if (!rec) return '';
+            const law = otLawRates(rec.monthly_salary, t);
+            const eff = rec.is_manual
+                ? { diurna: rec.diurna, nocturna: rec.nocturna, dominical: rec.dominical, festiva: rec.festiva }
+                : law;
+            const modeBadge = rec.is_manual
+                ? '<span class="oc-badge sch">Ajuste manual</span>'
+                : '<span class="oc-badge ok">Automático (Ley)</span>';
+            const vals = OT_TYPES.map(([k, l]) => '<span>' + l + ': <b>' + money(eff[k]) + '</b></span>').join(' · ');
+            return '<div class="oc-row"><div class="l"><b>' + esc(rec.employee_name) + ' · Salario ' + money(rec.monthly_salary) + ' ' + modeBadge + '</b>' +
+                '<span>' + vals + '</span>' +
+                '<span>Vigente desde ' + dmy(rec.effective_date) + (o.sched ? ' · ' + o.sched + ' cambio(s) programado(s)' : '') + '</span></div>' +
                 '<div class="oc-row-actions">' +
-                '<button type="button" class="oc-mini" data-act="mat-edit" data-role="' + esc(r) + '">Editar</button>' +
-                '<button type="button" class="oc-mini oc-danger" data-act="mat-del" data-role="' + esc(r) + '" title="Eliminar cargo"><i class="fa-solid fa-trash"></i> Eliminar</button>' +
+                '<button type="button" class="oc-mini" data-act="emp-ot-edit" data-emp="' + esc(id) + '">Editar</button>' +
+                '<button type="button" class="oc-mini oc-danger" data-act="emp-ot-del" data-emp="' + esc(id) + '" data-name="' + esc(rec.employee_name) + '" title="Eliminar"><i class="fa-solid fa-trash"></i> Eliminar</button>' +
                 '</div></div>';
-        }).join('') || '<div class="oc-empty">Aún no hay cargos con valores. Agrega el primero.</div>';
+        }).join('') || '<div class="oc-empty">Aún no hay técnicos con salario configurado. Selecciona el primero arriba.</div>';
 
         const holRows = yh.map(h => '<div class="oc-row"><div class="l"><b>' + esc(h.name) + '</b><span>' + dmy(h.holiday_date) + ' · ' + esc(dow(h.holiday_date)) + '</span></div>' +
             '<button type="button" class="oc-mini" data-act="hol-del" data-date="' + esc(h.holiday_date) + '" data-name="' + esc(h.name) + '">Quitar</button></div>').join('') ||
             '<div class="oc-err">No hay festivos cargados para ' + hYear + '. Sin ellos, las horas festivas no se detectarán.</div>';
 
         ob().innerHTML =
-            '<div class="oc-card"><h4><i class="fa-solid fa-user-clock"></i> Valor de la hora extra por cargo</h4>' +
-            '<div class="oc-form"><div class="full"><label>Cargo</label><input id="oc-o-role" class="input-box text-xs" list="oc-o-roles" maxlength="60" placeholder="Ej: Técnico, Auxiliar, Supervisor" autocomplete="off"><datalist id="oc-o-roles">' + roles.map(r => '<option value="' + esc(r) + '">').join('') + '</datalist></div>' +
-            OT_TYPES.map(([k, l]) => '<div><label>' + l + ' (COP/hora)</label><input id="oc-o-' + k + '" class="input-box text-xs" inputmode="numeric" placeholder="Sin cambio" autocomplete="off"></div>').join('') +
-            '<div class="full"><label>Vigente desde</label><input id="oc-o-date" type="date" class="input-box text-xs" value="' + t + '"></div>' +
-            '<div class="full"><button type="button" class="mx-btn mx-btn-pri" data-act="mat-save"><i class="fa-solid fa-floppy-disk"></i> Guardar valores</button></div></div>' +
-            '<div class="oc-hint">Llena solo los tipos que quieras definir o cambiar; los vacíos no se modifican. Si el cargo y la fecha ya existen, se actualizan.</div>' + roleRows + '</div>' +
+            '<div class="oc-card"><h4><i class="fa-solid fa-user-clock"></i> Salario y valor de horas extras por técnico</h4>' +
+            '<div id="oc-o-law-notice" class="oc-law-banner"></div>' +
+            '<div class="oc-form">' +
+            '<div class="full"><label>Técnico</label><select id="oc-o-emp" class="input-box text-xs"><option value="">Selecciona un técnico…</option>' +
+            activeTechs.map(u => '<option value="' + esc(u.id) + '">' + esc(u.name) + '</option>').join('') + '</select></div>' +
+            '<div><label>Salario mensual (COP)</label><input id="oc-o-salary" class="input-box text-xs" inputmode="numeric" placeholder="Ej: 2.000.000" autocomplete="off"></div>' +
+            '<div><label>Vigente desde</label><input id="oc-o-date" type="date" class="input-box text-xs" value="' + t + '"></div>' +
+            '<div class="full oc-ho-bar"><span>Valor hora ordinaria (Salario ÷ 210 h): <b id="oc-o-ho-val">—</b></span>' +
+            '<button type="button" id="oc-o-manage" class="oc-mini" data-act="emp-ot-manage"><i class="fa-solid fa-sliders"></i> Gestionar</button></div>' +
+            '<div><label>Diurna (+25%)</label><input id="oc-o-diurna" class="input-box text-xs oc-locked" inputmode="numeric" placeholder="Automático" readonly autocomplete="off"></div>' +
+            '<div><label>Nocturna (+75%)</label><input id="oc-o-nocturna" class="input-box text-xs oc-locked" inputmode="numeric" placeholder="Automático" readonly autocomplete="off"></div>' +
+            '<div><label id="oc-o-dom-lbl">Dominical (+90%)</label><input id="oc-o-dominical" class="input-box text-xs oc-locked" inputmode="numeric" placeholder="Automático" readonly autocomplete="off"></div>' +
+            '<div><label id="oc-o-fes-lbl">Festiva (+90%)</label><input id="oc-o-festiva" class="input-box text-xs oc-locked" inputmode="numeric" placeholder="Automático" readonly autocomplete="off"></div>' +
+            '<div class="full"><button type="button" class="mx-btn mx-btn-pri" data-act="emp-ot-save"><i class="fa-solid fa-floppy-disk"></i> Guardar valores</button></div></div>' +
+            '<div class="oc-hint">Al escribir el salario se calculan automáticamente los valores según la ley colombiana. Si necesitas un acuerdo especial, pulsa «Gestionar» para habilitar la edición manual.</div>' + techRows + '</div>' +
 
             '<div class="oc-card"><h4><i class="fa-solid fa-calendar-day"></i> Festivos de Colombia</h4>' +
             '<div class="oc-form"><div class="full"><label>Año</label><select id="oc-h-year" class="input-box text-xs">' + years.map(y => '<option value="' + y + '"' + (y === hYear ? ' selected' : '') + '>' + y + '</option>').join('') + '</select></div>' +
@@ -133,7 +230,13 @@
             '<div><label>Nombre</label><input id="oc-h-name" class="input-box text-xs" maxlength="80" placeholder="Ej: Año Nuevo" autocomplete="off"></div>' +
             '<div class="full"><button type="button" class="mx-btn mx-btn-pri" data-act="hol-add"><i class="fa-solid fa-plus"></i> Agregar o actualizar festivo</button></div></div>' +
             '<div class="oc-hint">Verifica los festivos contra el calendario oficial y carga el año siguiente antes de que termine el actual.</div>' + holRows + '</div>';
-        bindMoney(OT_TYPES.map(([k]) => 'oc-o-' + k));
+
+        bindMoney(['oc-o-salary'].concat(OT_TYPES.map(([k]) => 'oc-o-' + k)));
+        const salInp = q('oc-o-salary'), dtInp = q('oc-o-date');
+        if (salInp) salInp.addEventListener('input', empOtRecalcPreview);
+        if (dtInp) dtInp.addEventListener('change', empOtRecalcPreview);
+        empOtApplyMode();
+        empOtRecalcPreview();
         const ys = q('oc-h-year'); if (ys) ys.addEventListener('change', () => { hYear = +ys.value; renderOvertime(); });
     }
 
@@ -223,25 +326,66 @@
             const on = b.dataset.active === '1';
             run('ops_client_rate_active', { p_id: b.dataset.id, p_active: on }, on ? 'Tarifa activada.' : 'Tarifa desactivada.', ['UPDATE', 'client_transport_rates', b.dataset.id]);
 
-        } else if (act === 'mat-del') {
-            const role = b.dataset.role;
-            if (!role) return;
-            if (!confirm('¿Eliminar los valores de horas extras del cargo "' + role + '"?')) return;
-            run('ops_matrix_delete', { p_role: role }, 'Cargo "' + role + '" eliminado de la matriz.', ['DELETE', 'overtime_matrix', role]);
-        } else if (act === 'mat-edit') {
-            const o = matrixByRole()[b.dataset.role]; if (!o) return;
-            q('oc-o-role').value = b.dataset.role;
-            OT_TYPES.forEach(([k]) => { const v = o.cur[k]; q('oc-o-' + k).value = v ? _fmtN(num(v.rate_value)) : ''; });
-            q('oc-o-role').scrollIntoView({ block: 'center', behavior: 'smooth' });
-        } else if (act === 'mat-save') {
-            const role = q('oc-o-role').value.trim(), date = q('oc-o-date').value;
-            if (!role) return showToast('Indica el cargo.', 'error');
+        } else if (act === 'emp-ot-manage') {
+            empOtManual = !empOtManual;
+            empOtApplyMode();
+            if (!empOtManual) empOtRecalcPreview();
+        } else if (act === 'emp-ot-edit') {
+            const empId = b.dataset.emp, o = empOvertimeByTech()[empId];
+            if (!o) return;
+            const rec = o.cur || o.latest;
+            const sel = q('oc-o-emp');
+            if (sel) {
+                if (![...sel.options].some(op => op.value === empId)) {
+                    sel.insertAdjacentHTML('beforeend', '<option value="' + esc(empId) + '">' + esc(rec.employee_name) + '</option>');
+                }
+                sel.value = empId;
+            }
+            q('oc-o-salary').value = _fmtN(num(rec.monthly_salary));
+            q('oc-o-date').value = rec.effective_date || t;
+            empOtManual = !!rec.is_manual;
+            empOtApplyMode();
+            if (empOtManual) {
+                OT_TYPES.forEach(([k]) => { q('oc-o-' + k).value = _fmtN(num(rec[k])); });
+            }
+            empOtRecalcPreview();
+            q('oc-o-salary').scrollIntoView({ block: 'center', behavior: 'smooth' });
+        } else if (act === 'emp-ot-del') {
+            const empId = b.dataset.emp, name = b.dataset.name || empId;
+            if (!empId) return;
+            if (!confirm('¿Eliminar la configuración salarial y valores de horas extras de "' + name + '"?')) return;
+            run('ops_emp_ot_delete', { p_employee_id: empId }, 'Configuración de "' + name + '" eliminada.', ['DELETE', 'employee_overtime_rates', empId]);
+        } else if (act === 'emp-ot-save') {
+            const empSel = q('oc-o-emp'), empId = empSel ? empSel.value : '';
+            const empName = empSel && empSel.selectedIndex > 0 ? empSel.options[empSel.selectedIndex].textContent.trim() : '';
+            const sal = parseMoney(q('oc-o-salary').value), date = q('oc-o-date').value;
+            if (!empId) return showToast('Selecciona un técnico.', 'error');
+            if (sal <= 0) return showToast('Ingresa un salario mensual mayor que cero.', 'error');
             if (!date) return showToast('Indica la fecha de vigencia.', 'error');
-            const calls = OT_TYPES.filter(([k]) => q('oc-o-' + k).value.trim() !== '')
-                .map(([k]) => ['ops_matrix_set', { p_role: role, p_type: k, p_value: parseMoney(q('oc-o-' + k).value), p_effective_date: date }]);
-            if (!calls.length) return showToast('Escribe al menos un valor.', 'error');
+            const calc = otLawRates(sal, date);
+            const vals = empOtManual ? {
+                diurna: parseMoney(q('oc-o-diurna').value),
+                nocturna: parseMoney(q('oc-o-nocturna').value),
+                dominical: parseMoney(q('oc-o-dominical').value),
+                festiva: parseMoney(q('oc-o-festiva').value)
+            } : {
+                diurna: calc.diurna, nocturna: calc.nocturna, dominical: calc.dominical, festiva: calc.festiva
+            };
+            if (vals.diurna <= 0 || vals.nocturna <= 0 || vals.dominical <= 0 || vals.festiva <= 0) {
+                return showToast('Todos los valores de hora extra deben ser mayores que cero.', 'error');
+            }
             if (date < t && !confirm('La fecha es anterior a hoy. Las horas extras pendientes de ese periodo se calcularán con estos valores. ¿Continuar?')) return;
-            runMany(calls, 'Valores de horas extras guardados.', ['UPSERT', 'overtime_matrix', role]);
+            run('ops_emp_ot_set', {
+                p_employee_id: empId,
+                p_employee_name: empName,
+                p_monthly_salary: sal,
+                p_effective_date: date,
+                p_is_manual: !!empOtManual,
+                p_diurna: vals.diurna,
+                p_nocturna: vals.nocturna,
+                p_dominical: vals.dominical,
+                p_festiva: vals.festiva
+            }, 'Salario y valores de horas extras guardados para ' + empName + '.', ['UPSERT', 'employee_overtime_rates', empId]);
         } else if (act === 'hol-add') {
             const date = q('oc-h-date').value, name = q('oc-h-name').value.trim();
             if (!date) return showToast('Indica la fecha del festivo.', 'error');

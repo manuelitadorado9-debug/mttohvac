@@ -212,3 +212,57 @@ html[data-theme="dark"] .set-row .set-toggle-input:not(:checked) + .set-toggle-b
   background: #dc2626 !important;
   color: #ffffff !important;
 }
+/* =====================================================================
+   Horas extras por técnico: aviso legal, hora ordinaria y campos bloqueados
+   ===================================================================== */
+.oc-law-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(20, 184, 166, 0.35);
+  background: rgba(20, 184, 166, 0.1);
+  color: var(--text, #0f172a);
+  font-size: 0.74rem;
+  line-height: 1.45;
+}
+.oc-law-banner i {
+  color: #14b8a6;
+  margin-top: 2px;
+  flex: 0 0 auto;
+}
+.oc-law-banner.is-active {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.14);
+}
+.oc-law-banner.is-active i {
+  color: #f59e0b;
+}
+.oc-ho-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--line, #e2e8f0) 35%, transparent);
+  font-size: 0.75rem;
+  color: var(--text-2, #64748b);
+}
+.oc-ho-bar b {
+  color: var(--text, #0f172a);
+  font-weight: 900;
+}
+#oc-o-manage.is-active {
+  background: rgba(245, 158, 11, 0.18) !important;
+  color: #f59e0b !important;
+  border: 1px solid rgba(245, 158, 11, 0.45) !important;
+}
+#set-ops-body input.oc-locked {
+  opacity: 0.78;
+  cursor: not-allowed;
+  border-style: dashed;
+}
