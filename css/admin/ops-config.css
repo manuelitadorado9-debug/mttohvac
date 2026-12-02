@@ -266,3 +266,116 @@ html[data-theme="dark"] .set-row .set-toggle-input:not(:checked) + .set-toggle-b
   cursor: not-allowed;
   border-style: dashed;
 }
+/* =====================================================================
+   Lista desplegable de técnicos con salario configurado
+   ===================================================================== */
+.oc-emp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.oc-emp-acc {
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card, #fff) 94%, var(--line, #e2e8f0) 6%);
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+.oc-emp-acc[open] {
+  border-color: rgba(20, 184, 166, 0.45);
+}
+.oc-emp-head {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+  user-select: none;
+}
+.oc-emp-head::-webkit-details-marker {
+  display: none;
+}
+.oc-emp-head:hover {
+  background: color-mix(in srgb, var(--card, #fff) 88%, #14b8a6 12%);
+}
+.oc-emp-chev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--line, #e2e8f0) 55%, transparent);
+  color: var(--text-2, #64748b);
+  font-size: 0.65rem;
+  flex: 0 0 auto;
+  transition: transform 0.18s ease, background 0.18s ease, color 0.18s ease;
+}
+.oc-emp-acc[open] .oc-emp-chev {
+  transform: rotate(90deg);
+  background: rgba(20, 184, 166, 0.18);
+  color: #14b8a6;
+}
+.oc-emp-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  flex: 1 1 200px;
+  min-width: 0;
+  font-size: 0.8rem;
+  color: var(--text, #0f172a);
+}
+.oc-emp-sal {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-2, #64748b);
+}
+.oc-emp-body {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line, #e2e8f0);
+  background: var(--card, #fff);
+}
+.oc-emp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 640px) {
+  .oc-emp-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.oc-emp-cell {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line, #e2e8f0);
+  background: color-mix(in srgb, var(--card, #fff) 92%, var(--line, #e2e8f0) 8%);
+}
+.oc-emp-cell small {
+  display: block;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-2, #64748b);
+}
+.oc-emp-cell b {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: var(--text, #0f172a);
+}
+.oc-emp-meta {
+  margin-top: 8px;
+  font-size: 0.7rem;
+  color: var(--text-2, #64748b);
+}
+[data-theme="dark"] .oc-emp-acc .oc-badge.ok {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+}

@@ -183,7 +183,7 @@
             return na.localeCompare(nb, 'es');
         });
 
-        const techRows = techIds.map(id => {
+        const techRows = techIds.length ? ('<div class="oc-emp-list">' + techIds.map(id => {
             const o = byTech[id], rec = o.cur || o.latest;
             if (!rec) return '';
             const law = otLawRates(rec.monthly_salary, t);
@@ -193,15 +193,22 @@
             const modeBadge = rec.is_manual
                 ? '<span class="oc-badge sch">Ajuste manual</span>'
                 : '<span class="oc-badge ok">Automático (Ley)</span>';
-            const vals = OT_TYPES.map(([k, l]) => '<span>' + l + ': <b>' + money(eff[k]) + '</b></span>').join(' · ');
-            return '<div class="oc-row"><div class="l"><b>' + esc(rec.employee_name) + ' · Salario ' + money(rec.monthly_salary) + ' ' + modeBadge + '</b>' +
-                '<span>' + vals + '</span>' +
-                '<span>Vigente desde ' + dmy(rec.effective_date) + (o.sched ? ' · ' + o.sched + ' cambio(s) programado(s)' : '') + '</span></div>' +
-                '<div class="oc-row-actions">' +
+            const grid = OT_TYPES.map(([k, l]) =>
+                '<div class="oc-emp-cell"><small>' + l + '</small><b>' + money(eff[k]) + '</b></div>'
+            ).join('');
+            return '<details class="oc-emp-acc">' +
+                '<summary class="oc-emp-head">' +
+                '<span class="oc-emp-chev"><i class="fa-solid fa-chevron-right"></i></span>' +
+                '<div class="oc-emp-title"><b>' + esc(rec.employee_name) + '</b><span class="oc-emp-sal">Salario ' + money(rec.monthly_salary) + '</span>' + modeBadge + '</div>' +
+                '<div class="oc-row-actions" onclick="event.stopPropagation()">' +
                 '<button type="button" class="oc-mini" data-act="emp-ot-edit" data-emp="' + esc(id) + '">Editar</button>' +
                 '<button type="button" class="oc-mini oc-danger" data-act="emp-ot-del" data-emp="' + esc(id) + '" data-name="' + esc(rec.employee_name) + '" title="Eliminar"><i class="fa-solid fa-trash"></i> Eliminar</button>' +
-                '</div></div>';
-        }).join('') || '<div class="oc-empty">Aún no hay técnicos con salario configurado. Selecciona el primero arriba.</div>';
+                '</div></summary>' +
+                '<div class="oc-emp-body">' +
+                '<div class="oc-emp-grid">' + grid + '</div>' +
+                '<div class="oc-emp-meta">Vigente desde <b>' + dmy(rec.effective_date) + '</b>' + (o.sched ? ' · ' + o.sched + ' cambio(s) programado(s)' : '') + '</div>' +
+                '</div></details>';
+        }).join('') + '</div>') : '<div class="oc-empty">Aún no hay técnicos con salario configurado. Selecciona el primero arriba.</div>';
 
         const holRows = yh.map(h => '<div class="oc-row"><div class="l"><b>' + esc(h.name) + '</b><span>' + dmy(h.holiday_date) + ' · ' + esc(dow(h.holiday_date)) + '</span></div>' +
             '<button type="button" class="oc-mini" data-act="hol-del" data-date="' + esc(h.holiday_date) + '" data-name="' + esc(h.name) + '">Quitar</button></div>').join('') ||
