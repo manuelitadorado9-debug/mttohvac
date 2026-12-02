@@ -119,3 +119,42 @@ html #app-main .prog-nb:hover,html #app-main .prog-quick button:hover{border-col
     padding: 0 !important;
   }
 }
+/* =====================================================================
+   Agenda de Gestión: contraste limpio y uniforme en modo oscuro y claro
+   ===================================================================== */
+#view-admin-agenda tbody tr,
+#view-admin-agenda tbody tr td {
+  background-color: transparent !important;
+  transition: background-color 0.15s ease;
+}
+#view-admin-agenda tbody tr:nth-child(even) td {
+  background-color: color-mix(in srgb, var(--card-2, #f8fafc) 45%, transparent) !important;
+}
+#view-admin-agenda tbody tr:hover td {
+  background-color: var(--row-hover, rgba(20, 184, 166, 0.08)) !important;
+}
+#view-admin-agenda tbody tr td:last-child .inline-flex {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+#view-admin-agenda tbody tr td:last-child .btn-teal {
+  white-space: nowrap;
+}
+
+/* Badges con contraste nítido en modo oscuro (sin fondo marrón opaco) */
+html[data-theme="dark"] #view-admin-agenda [class~="bg-amber-100"] {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+  color: #fde68a !important;
+  border-color: rgba(251, 191, 36, 0.4) !important;
+}
+html[data-theme="dark"] #view-admin-agenda [class~="bg-amber-50"] {
+  background-color: rgba(245, 158, 11, 0.12) !important;
+  color: #fcd34d !important;
+  border-color: rgba(251, 191, 36, 0.35) !important;
+}
+html[data-theme="dark"] #view-admin-agenda td .text-slate-500 {
+  color: #94a3b8 !important;
+}
+html[data-theme="dark"] #view-admin-agenda td .text-slate-700 {
+  color: #cbd5e1 !important;
+}
