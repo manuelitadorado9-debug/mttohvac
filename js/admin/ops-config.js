@@ -200,7 +200,7 @@
                 '<summary class="oc-emp-head">' +
                 '<span class="oc-emp-chev"><i class="fa-solid fa-chevron-right"></i></span>' +
                 '<div class="oc-emp-title"><b>' + esc(rec.employee_name) + '</b><span class="oc-emp-sal">Salario ' + money(rec.monthly_salary) + '</span>' + modeBadge + '</div>' +
-                '<div class="oc-row-actions" onclick="event.stopPropagation()">' +
+                '<div class="oc-row-actions">' +
                 '<button type="button" class="oc-mini" data-act="emp-ot-edit" data-emp="' + esc(id) + '">Editar</button>' +
                 '<button type="button" class="oc-mini oc-danger" data-act="emp-ot-del" data-emp="' + esc(id) + '" data-name="' + esc(rec.employee_name) + '" title="Eliminar"><i class="fa-solid fa-trash"></i> Eliminar</button>' +
                 '</div></summary>' +
@@ -314,6 +314,7 @@
 
     function onClick(e) {
         const b = e.target.closest('[data-act]'); if (!b || !isAdmin()) return;
+        if (b.closest('summary')) e.preventDefault();
         const act = b.dataset.act, t = today();
         if (act === 'gen-add') {
             const amt = parseMoney(q('oc-g-amt').value), date = q('oc-g-date').value;
