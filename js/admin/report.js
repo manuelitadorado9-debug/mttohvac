@@ -954,44 +954,22 @@ td,th{padding-top:5px!important;padding-bottom:5px!important}
     } catch (_) { return false; }
   }
 
-  /* Canal de descarga directo para móvil.
-     Usa showSaveFilePicker (Chrome Android) cuando está disponible — funciona en
-     múltiples descargas por sesión sin restricciones de gesto.
-     Fallback: createObjectURL + anchor para la primera descarga o escritorio. */
+  /* Canal de descarga normal del navegador (sin diálogo "Guardar como"):
+     descarga el archivo directamente a la carpeta Descargas mediante Blob URL + <a download>. */
   function beginPdfDownloadDirect(fileName) {
-    let resolveBlob, rejectBlob;
-    const blobReady = new Promise((res, rej) => { resolveBlob = res; rejectBlob = rej; });
-
-    // Intentar abrir showSaveFilePicker sincrónicamente dentro del gesto del usuario.
-    // Si el navegador lo soporta, devuelve una promesa de FileSystemWritableFileStream.
-    let pickerPromise = null;
-    if (typeof window.showSaveFilePicker === 'function') {
-      try {
-        pickerPromise = window.showSaveFilePicker({
-          suggestedName: fileName,
-          types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }]
-        });
-      } catch (_) {
-        pickerPromise = null;
-      }
-    }
-
     return {
       _direct: true,
       _fileName: fileName,
-      _pickerPromise: pickerPromise,
-      _resolveBlob: resolveBlob,
-      _rejectBlob: rejectBlob,
       ready: Promise.resolve(true),
-      done: blobReady,
+      done: Promise.resolve(true),
       setDoneTimeout() {},
-      abort() { rejectBlob(new Error('Generación cancelada.')); },
+      abort() {},
       close() {}
     };
   }
 
-  /* Descarga directa confiable en escritorio y móvil: evita el bloqueo o timeout
-     del canal Service Worker /__hvac_pdf_download en Chrome/Edge. */
+  /* Descarga directa confiable en escritorio y móvil: descarga automática estándar
+     sin abrir selector "Guardar como" y sin depender del canal Service Worker. */
   function beginPdfDownload(fileName) {
     return beginPdfDownloadDirect(fileName);
   }
@@ -999,48 +977,24 @@ td,th{padding-top:5px!important;padding-bottom:5px!important}
   async function deliverPdfDownload(ticket, blob, fileName) {
     if (!ticket) throw new Error('No se inició el canal de descarga. El PDF no fue enviado al navegador.');
 
-    // Canal directo (móvil): usa showSaveFilePicker si se inició en el gesto,
-    // o cae a createObjectURL + anchor como fallback.
+    // Descarga normal directa a la carpeta Descargas (Blob URL + anchor).
     if (ticket._direct) {
       const safeName = String(fileName || ticket._fileName || 'Informe_HVAC.pdf');
-
-      // Ruta 1: File System Access API (Chrome Android 86+ — funciona en múltiples descargas).
-      if (ticket._pickerPromise) {
-        try {
-          const fileHandle = await ticket._pickerPromise;
-          const writable = await fileHandle.createWritable();
-          await writable.write(blob);
-          await writable.close();
-          ticket._resolveBlob(true);
-          return { transport: 'file-system-access' };
-        } catch (error) {
-          // Si el usuario canceló el picker, no es un error real.
-          if (error && error.name === 'AbortError') {
-            ticket._resolveBlob(true);
-            return { transport: 'file-system-access-cancelled' };
-          }
-          // Otro error: caer al anchor como último recurso.
-          console.warn('[PDF] showSaveFilePicker falló, usando fallback anchor:', error);
-        }
-      }
-
-      // Ruta 2: createObjectURL + anchor (fallback).
       let url = null;
       try {
         url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
         a.download = safeName;
+        a.rel = 'noopener';
         a.style.display = 'none';
         document.body.appendChild(a);
         a.click();
         a.remove();
         setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 30000);
-        ticket._resolveBlob(true);
-        return { transport: 'blob-url-fallback' };
+        return { transport: 'blob-url-direct' };
       } catch (error) {
         if (url) { try { URL.revokeObjectURL(url); } catch (_) {} }
-        ticket._rejectBlob(error);
         throw error;
       }
     }
