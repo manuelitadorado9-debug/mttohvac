@@ -416,8 +416,19 @@
     /* 2C · Cortes de periodo */
     let cutDays = { start_day: 26, end_day: 25 };
     const lastDay = (y, m) => new Date(y, m + 1, 0).getDate();
-    function suggestPeriod() {
-        const sd = parseInt(cutDays.start_day, 10) || 26, ed = parseInt(cutDays.end_day, 10) || 25, t = new Date();
+    function nextDayIso(dateStr) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr || ''));
+        if (!m) return null;
+        return iso(new Date(+m[1], +m[2] - 1, +m[3] + 1));
+    }
+    function suggestPeriod(cuts) {
+        const t = new Date(), todayStr = iso(t);
+        const ends = (Array.isArray(cuts) ? cuts : []).map(c => String(c && c.period_end || '').slice(0, 10)).filter(Boolean).sort();
+        if (ends.length) {
+            const nextStart = nextDayIso(ends[ends.length - 1]);
+            if (nextStart) return [nextStart, nextStart > todayStr ? nextStart : todayStr];
+        }
+        const sd = parseInt(cutDays.start_day, 10) || 26, ed = parseInt(cutDays.end_day, 10) || 25;
         for (let k = 0; k < 4; k++) {
             const e0 = new Date(t.getFullYear(), t.getMonth() - k, 1), y = e0.getFullYear(), m = e0.getMonth();
             const end = new Date(y, m, Math.min(ed, lastDay(y, m)));
@@ -441,8 +452,8 @@
         const r = await rpc('ops_cut_list', auth());
         if (!r.ok) { box.innerHTML = '<div class="oc-err">' + esc(r.msg) + '</div>'; return; }
         const d = r.data || {}; cutDays = d.cut_days || cutDays;
-        if (setDates) { const p = suggestPeriod(); q('trcut-from').value = p[0]; q('trcut-to').value = p[1]; }
         const cuts = d.cuts || [];
+        if (setDates) { const p = suggestPeriod(cuts); q('trcut-from').value = p[0]; q('trcut-to').value = p[1]; }
         box.innerHTML = cuts.length ? cuts.map(c => {
             const cons = (c.cons_from != null && c.cons_to != null) ? ' · LT-' + String(c.cons_from).padStart(4, '0') + (c.cons_to !== c.cons_from ? ' a LT-' + String(c.cons_to).padStart(4, '0') : '') : '';
             const lbl = esc(dmy(c.period_start)) + ' – ' + esc(dmy(c.period_end));
@@ -492,7 +503,7 @@
             q('trcut-note').value = '';
             try { if (d.id) await rpc('ops_tr_cut_detail', Object.assign(auth(), { p_cut_id: d.id })); } catch (_) {} // fija los consecutivos desde el cierre
         } finally { busy = false; }
-        await trCutsLoad(false); trLoad();
+        await trCutsLoad(true); trLoad();
     };
 
     window.trCutRevert = async function (id) {
@@ -505,7 +516,7 @@
             if (typeof registrarAuditoria === 'function') registrarAuditoria('UPDATE', 'operational_cuts', 'Corte revertido ' + id + ': ' + ((r.data || {}).released || 0) + ' traslados liberados');
             showToast('Corte revertido: ' + ((r.data || {}).released || 0) + ' traslado(s) liberados.');
         } finally { busy = false; }
-        await trCutsLoad(false); trLoad();
+        await trCutsLoad(true); trLoad();
     };
 
     /* ================================================================

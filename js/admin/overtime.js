@@ -141,8 +141,19 @@
     /* Cortes */
     let cutDays = { start_day: 26, end_day: 25 };
     const lastDay = (y, m) => new Date(y, m + 1, 0).getDate();
-    function suggestPeriod() {
-        const sd = parseInt(cutDays.start_day, 10) || 26, ed = parseInt(cutDays.end_day, 10) || 25, t = new Date();
+    function nextDayIso(dateStr) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr || ''));
+        if (!m) return null;
+        return iso(new Date(+m[1], +m[2] - 1, +m[3] + 1));
+    }
+    function suggestPeriod(cuts) {
+        const t = new Date(), todayStr = iso(t);
+        const ends = (Array.isArray(cuts) ? cuts : []).map(c => String(c && c.period_end || '').slice(0, 10)).filter(Boolean).sort();
+        if (ends.length) {
+            const nextStart = nextDayIso(ends[ends.length - 1]);
+            if (nextStart) return [nextStart, nextStart > todayStr ? nextStart : todayStr];
+        }
+        const sd = parseInt(cutDays.start_day, 10) || 26, ed = parseInt(cutDays.end_day, 10) || 25;
         for (let k = 0; k < 4; k++) {
             const e0 = new Date(t.getFullYear(), t.getMonth() - k, 1), y = e0.getFullYear(), m = e0.getMonth();
             const end = new Date(y, m, Math.min(ed, lastDay(y, m)));
@@ -166,8 +177,8 @@
         const r = await rpc('ops_ot_cut_list', auth());
         if (!r.ok) { box.innerHTML = '<div class="oc-err">' + esc(r.msg) + '</div>'; return; }
         const d = r.data || {}; cutDays = d.cut_days || cutDays;
-        if (setDates) { const p = suggestPeriod(); q('otcut-from').value = p[0]; q('otcut-to').value = p[1]; }
         const cuts = d.cuts || [];
+        if (setDates) { const p = suggestPeriod(cuts); q('otcut-from').value = p[0]; q('otcut-to').value = p[1]; }
         box.innerHTML = cuts.length ? cuts.map(c => {
             const hasMeal = Number(c.meal_total) > 0;
             return '<div class="oc-row"><div class="l">' +
@@ -217,7 +228,7 @@
                 (d.pending_left ? ' Quedaron ' + d.pending_left + ' pendiente(s) fuera.' : ''));
             q('otcut-note').value = '';
         } finally { busy = false; }
-        await cutsLoad(false); otLoad();
+        await cutsLoad(true); otLoad();
     };
 
     window.otCutRevert = async function (id) {
@@ -230,7 +241,7 @@
             if (typeof registrarAuditoria === 'function') registrarAuditoria('UPDATE', 'operational_cuts', 'Corte horas extras revertido ' + id + ': ' + ((r.data || {}).released || 0) + ' liberados');
             showToast('Corte revertido: ' + ((r.data || {}).released || 0) + ' registro(s) liberados.');
         } finally { busy = false; }
-        await cutsLoad(false); otLoad();
+        await cutsLoad(true); otLoad();
     };
 
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && q('otcut-modal') && !q('otcut-modal').classList.contains('hidden')) otCloseCuts(); });
