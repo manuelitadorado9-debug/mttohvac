@@ -67,19 +67,32 @@
 .ot-pdf-btn{background:#dc2626!important;color:#fff!important;border-color:#dc2626!important}
 .ot-pdf-btn:hover{background:#b91c1c!important;border-color:#b91c1c!important}
 
-/* Aprovechamiento de ancho en Horas Extras: cabecera, KPIs y tabla */
+/* Aprovechamiento total de ancho y escala tipográfica más legible en Horas Extras */
+html #app-main:has(#view-admin-overtime:not(.hidden)) {
+  max-width: none;
+}
+
 html #app-main #view-admin-overtime .ot-page-head {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 14px;
+  gap: 16px;
 }
+html #app-main #view-admin-overtime .ot-page-head h2 {
+  font-size: 1.2rem !important;
+  line-height: 1.25;
+}
+html #app-main #view-admin-overtime .ot-page-head p {
+  font-size: 0.86rem !important;
+  line-height: 1.45;
+}
+
 html #app-main #view-admin-overtime .ot-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 12px 16px;
+  gap: 14px 20px;
   width: 100%;
   padding-top: 14px;
   border-top: 1px solid var(--line, #e2e8f0);
@@ -88,31 +101,37 @@ html #app-main #view-admin-overtime .ot-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 10px;
-  flex: 1 1 420px;
+  gap: 12px;
+  flex: 1 1 520px;
 }
 html #app-main #view-admin-overtime .ot-field {
   display: flex;
   flex-direction: column;
-  flex: 1 1 150px;
-  max-width: 220px;
-  min-width: 140px;
+  flex: 1 1 180px;
+  min-width: 150px;
+}
+html #app-main #view-admin-overtime .ot-field label {
+  font-size: 0.72rem !important;
+  letter-spacing: 0.04em;
+  margin-bottom: 5px;
 }
 html #app-main #view-admin-overtime .ot-field .input-box {
   width: 100%;
-  height: 40px !important;
-  min-height: 40px !important;
-  padding: 0 12px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 0 13px !important;
   border-radius: 10px !important;
-  line-height: 40px;
+  font-size: 0.86rem !important;
+  line-height: 42px;
   box-sizing: border-box;
 }
+
 html #app-main #view-admin-overtime .ot-actions-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 10px;
   margin-left: auto;
   flex: 0 0 auto;
 }
@@ -122,20 +141,23 @@ html #app-main #view-admin-overtime .ot-actions-bar > button.ot-head-btn {
   justify-content: center !important;
   flex: 0 0 auto !important;
   width: auto !important;
-  height: 40px !important;
-  min-height: 40px !important;
-  padding: 0 16px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 0 18px !important;
   margin: 0 !important;
-  gap: 7px !important;
+  gap: 8px !important;
   border: 0 !important;
   border-radius: 10px !important;
-  font-size: 0.76rem !important;
+  font-size: 0.84rem !important;
   font-weight: 800 !important;
   line-height: 1 !important;
   white-space: nowrap !important;
   color: #fff !important;
   box-sizing: border-box;
   transition: transform 0.16s ease, filter 0.18s ease, box-shadow 0.18s ease;
+}
+html #app-main #view-admin-overtime .ot-actions-bar > button.ot-head-btn i {
+  font-size: 0.88rem;
 }
 html #app-main #view-admin-overtime .ot-actions-bar > button.ot-head-btn:hover {
   filter: brightness(1.07);
@@ -153,23 +175,49 @@ html #app-main #view-admin-overtime .ot-actions-bar > button.ot-head-btn-cuts {
   box-shadow: 0 6px 14px -6px rgba(124, 58, 237, 0.65) !important;
 }
 
-/* KPIs: llenan todo el ancho en una fila cuando hay 4 o 6 tarjetas */
+/* KPIs: ocupan todo el ancho con tipografía más clara */
 html #app-main #view-admin-overtime #ot-kpis.tr-kpis {
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+html #app-main #view-admin-overtime #ot-kpis .tr-kpi {
+  padding: 15px 18px;
+}
+html #app-main #view-admin-overtime #ot-kpis .tr-kpi span {
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+  margin-bottom: 3px;
+}
+html #app-main #view-admin-overtime #ot-kpis .tr-kpi b {
+  font-size: 1.45rem;
+  line-height: 1.2;
+}
+html #app-main #view-admin-overtime #ot-kpis .tr-kpi b + span {
+  font-size: 0.82rem;
+  margin-top: 2px;
 }
 
-/* Tabla: distribución equilibrada al 100% del ancho y acciones alineadas a la derecha */
+/* Tabla: textos más grandes, filas más aireadas y acciones alineadas a la derecha */
 html #app-main #view-admin-overtime #ot-list {
-  padding: 12px 16px;
+  padding: 14px 18px;
+}
+html #app-main #view-admin-overtime #ot-list .oc-empty {
+  font-size: 0.9rem;
+  padding: 24px 12px;
 }
 html #app-main #view-admin-overtime #ot-list .tr-table {
   width: 100%;
   table-layout: auto;
+  font-size: 0.88rem;
 }
-html #app-main #view-admin-overtime #ot-list .tr-table th,
+html #app-main #view-admin-overtime #ot-list .tr-table th {
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+  padding: 12px 14px;
+}
 html #app-main #view-admin-overtime #ot-list .tr-table td {
-  padding: 10px 12px;
+  font-size: 0.88rem;
+  padding: 12px 14px;
   vertical-align: middle;
 }
 html #app-main #view-admin-overtime #ot-list .tr-table th:first-child,
@@ -188,9 +236,25 @@ html #app-main #view-admin-overtime #ot-list .tr-table td:last-child {
   text-align: right;
   padding-right: 8px;
 }
+html #app-main #view-admin-overtime #ot-list .tr-sub {
+  font-size: 0.76rem;
+  margin-top: 2px;
+}
+html #app-main #view-admin-overtime #ot-list .ot-type,
+html #app-main #view-admin-overtime #ot-list .tr-st,
+html #app-main #view-admin-overtime #ot-list .ot-meal-badge {
+  font-size: 0.75rem;
+  padding: 4px 10px;
+}
 html #app-main #view-admin-overtime #ot-list .tr-act {
   justify-content: flex-end;
   flex-wrap: nowrap;
+  gap: 8px;
+}
+html #app-main #view-admin-overtime #ot-list .tr-act button {
+  font-size: 0.8rem;
+  padding: 7px 13px;
+  border-radius: 9px;
 }
 
 @media (max-width: 767.98px) {
@@ -203,7 +267,6 @@ html #app-main #view-admin-overtime #ot-list .tr-act {
   }
   html #app-main #view-admin-overtime .ot-field {
     min-width: 0;
-    max-width: none;
   }
   html #app-main #view-admin-overtime .ot-field:last-child {
     grid-column: 1 / -1;
@@ -220,7 +283,7 @@ html #app-main #view-admin-overtime #ot-list .tr-act {
     min-height: 42px !important;
     height: 42px !important;
     padding: 0 10px !important;
-    font-size: 0.73rem !important;
+    font-size: 0.78rem !important;
   }
 }
 @media (max-width: 479.98px) {
