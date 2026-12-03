@@ -6126,6 +6126,24 @@ async function authPedirNuevaClave() {
             document.getElementById('equipment-modal-backdrop').classList.add('hidden');
         }
 
+        // El botón único "Agregar Equipos" ofrece carga manual o masiva por Excel.
+        function openEquipmentUploadOptions() {
+            const modal = document.getElementById('equipment-upload-options-modal-backdrop');
+            if (modal) modal.classList.remove('hidden');
+        }
+        function closeEquipmentUploadOptions() {
+            const modal = document.getElementById('equipment-upload-options-modal-backdrop');
+            if (modal) modal.classList.add('hidden');
+        }
+        function chooseManualEquipmentUpload() {
+            closeEquipmentUploadOptions();
+            openEquipmentModal(null);
+        }
+        function chooseBulkEquipmentUpload() {
+            closeEquipmentUploadOptions();
+            openBatchEquipmentModal();
+        }
+
         async function saveEquipmentRecord() {
             const client = document.getElementById('eq-f-client').value;
             const code = document.getElementById('eq-f-code').value.trim();

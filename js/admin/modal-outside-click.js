@@ -24,6 +24,7 @@
         'invoice-modal-backdrop': 'closeInvoiceModal',
         'user-edit-modal-backdrop': 'closeUserEditorModal',
         'equipment-modal-backdrop': 'closeEquipmentModal',
+        'equipment-upload-options-modal-backdrop': 'closeEquipmentUploadOptions',
         'hvac-zones-modal': 'hvacCloseZonesManager'
     };
     var downTarget = null;
