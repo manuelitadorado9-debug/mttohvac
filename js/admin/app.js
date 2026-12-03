@@ -5596,7 +5596,19 @@ async function authPedirNuevaClave() {
                     if(routineType==='REVISION') return hvacIsoWeekKey(hvacProjectionDate(p))===selectedWeek && !!selectedWeek;
                     return Number(p.month)===month && Number(p.year)===year;
                 });
-                const already=new Set();periodProjs.forEach(p=>(p.scheduledEquipmentIds||p.equipmentIds||[]).forEach(id=>already.add(String(id))));
+                const already=new Set();
+                if (routineType === 'PREVENTIVO') {
+                    workOrders.forEach(o => {
+                        if (!o || o.client !== client) return;
+                        if (String(o.maintenanceType || 'PREVENTIVO').toUpperCase() !== 'PREVENTIVO') return;
+                        const oDate = String(o.date || '').slice(0, 10);
+                        if (!oDate) return;
+                        const od = new Date(oDate + 'T00:00:00');
+                        if (Number.isNaN(od.getTime())) return;
+                        if (od.getMonth() + 1 !== month || od.getFullYear() !== year) return;
+                        (o.equipmentIds || []).forEach(id => already.add(String(id)));
+                    });
+                }
                 if(routineType==='PREVENTIVO' && equipmentIds.some(id=>already.has(String(id))))return showToast('Uno o más equipos ya están programados en este mes para este cliente.','error');
                 // Plan de facturación: cada grupo = un consecutivo (PRE-000X) con una parte -P# por zona. Sin selección: un solo grupo.
                 const plan=(typeof hvacNrGetPlan==='function'&&hvacNrGetPlan())||[{n:1,groups:hvacGroupEquipmentByZone(equipmentIds),equipmentIds,value:budget,target:periodProjs.length?periodProjs[0].id:'NEW'}];
@@ -9439,6 +9451,35 @@ async function authPedirNuevaClave() {
             // vuelo no debe volver a añadir esta rutina al arreglo local.
             deletedOrderIdMark(orderId);
             workOrders = workOrders.filter(o => String(o.id) !== String(orderId));
+            // Limpiar referencias de la orden eliminada en monthlyProjections para liberar sus equipos.
+            let projsChanged = false;
+            monthlyProjections.forEach(p => {
+                if (!p) return;
+                const hadOrder = String(p.orderId || '') === String(orderId) ||
+                    (Array.isArray(p.orderIds) && p.orderIds.some(oid => String(oid) === String(orderId)));
+                if (!hadOrder) return;
+                projsChanged = true;
+                if (Array.isArray(p.orderIds)) {
+                    p.orderIds = p.orderIds.filter(oid => String(oid) !== String(orderId));
+                }
+                if (String(p.orderId || '') === String(orderId)) {
+                    p.orderId = (Array.isArray(p.orderIds) && p.orderIds[0]) || null;
+                }
+                const remainingIds = new Set(Array.isArray(p.orderIds) ? p.orderIds.map(String) : (p.orderId ? [String(p.orderId)] : []));
+                const activeEqIds = new Set();
+                workOrders.forEach(o => {
+                    if (o && remainingIds.has(String(o.id))) {
+                        (o.equipmentIds || []).forEach(eid => activeEqIds.add(String(eid)));
+                    }
+                });
+                p.scheduledEquipmentIds = Array.from(activeEqIds);
+                if (!remainingIds.size) {
+                    p.status = 'PENDING';
+                }
+            });
+            if (projsChanged) {
+                localStorage.setItem('HVAC_PROJECTIONS_BACKUP', JSON.stringify(monthlyProjections));
+            }
             // El borrado prevalece sobre cualquier guardado pendiente de esa misma orden.
             cloudOutboxAdd('hvac_orders', cloudCleanId(orderId), 'delete');
             registrarAuditoria('BORRAR', 'hvac_orders', orderId);
