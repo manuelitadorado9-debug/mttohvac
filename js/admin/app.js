@@ -5511,6 +5511,9 @@ async function authPedirNuevaClave() {
             const re = new RegExp('^' + base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '-P(\\d+)$', 'i');
             const taken = new Set((workOrders || []).map(o => String(o && o.id)));
             let n = 0; (workOrders || []).forEach(o => { const m = re.exec(String(o && o.id || '')); if (m) n = Math.max(n, +m[1]); });
+            if (groups.length === 1 && !taken.has(base) && n === 0) {
+                return [{ id: base, part: null }];
+            }
             const out = new Array(groups.length);
             groups.forEach((g, i) => {                       // 1.ª pasada: el número del piso manda
                 const m = g.zoneId && /(\d+)/.exec(g.zoneName || ''); if (!m) return;
