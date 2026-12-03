@@ -741,18 +741,30 @@
         </section>
 
         <section id="view-admin-overtime" class="hidden space-y-4">
-            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm page-head flex items-center justify-between flex-wrap gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm page-head ot-page-head">
                 <div>
                     <h2 class="text-base font-black text-slate-900 tracking-tight">Horas Extras</h2>
                     <p class="text-xs text-slate-500 mt-0.5">Calculadas desde la asistencia: diurna, nocturna, dominical y festiva. Aprueba o rechaza y cierra el corte del periodo.</p>
                 </div>
-                <div class="flex items-end gap-2 flex-wrap">
-                    <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Desde</label><input type="date" id="ot-from" class="input-box text-xs" onchange="otLoad()"></div>
-                    <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Hasta</label><input type="date" id="ot-to" class="input-box text-xs" onchange="otLoad()"></div>
-                    <div><label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Estado</label>
-                        <select id="ot-status" class="input-box font-bold text-xs w-36" onchange="otLoad()"><option value="Pendiente" selected>Pendientes</option><option value="Aprobado">Aprobadas</option><option value="Rechazado">Rechazadas</option><option value="">Todas</option></select></div>
-                    <button type="button" id="ot-detect-btn" onclick="otDetect()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-2 transition shadow-sm"><i class="fa-solid fa-wand-magic-sparkles"></i> Detectar horas extras</button>
-                    <button type="button" onclick="otOpenCuts()" class="bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-2 transition shadow-sm"><i class="fa-solid fa-scissors"></i> Cortes</button>
+                <div class="ot-toolbar">
+                    <div class="ot-filters">
+                        <div class="ot-field">
+                            <label for="ot-from" class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Desde</label>
+                            <input type="date" id="ot-from" class="input-box text-xs" onchange="otLoad()">
+                        </div>
+                        <div class="ot-field">
+                            <label for="ot-to" class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Hasta</label>
+                            <input type="date" id="ot-to" class="input-box text-xs" onchange="otLoad()">
+                        </div>
+                        <div class="ot-field">
+                            <label for="ot-status" class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Estado</label>
+                            <select id="ot-status" class="input-box font-bold text-xs" onchange="otLoad()"><option value="Pendiente" selected>Pendientes</option><option value="Aprobado">Aprobadas</option><option value="Rechazado">Rechazadas</option><option value="">Todas</option></select>
+                        </div>
+                    </div>
+                    <div class="ot-actions-bar">
+                        <button type="button" id="ot-detect-btn" onclick="otDetect()" class="ot-head-btn ot-head-btn-detect"><i class="fa-solid fa-wand-magic-sparkles"></i> <span>Detectar horas extras</span></button>
+                        <button type="button" onclick="otOpenCuts()" class="ot-head-btn ot-head-btn-cuts"><i class="fa-solid fa-scissors"></i> <span>Cortes</span></button>
+                    </div>
                 </div>
             </div>
             <div id="ot-kpis" class="tr-kpis"></div>
@@ -2256,7 +2268,7 @@
   </div>
 </div>
 <link rel="stylesheet" href="css/admin/transports.css?v=3c">
-<link rel="stylesheet" href="css/admin/overtime.css?v=3a">
+<link rel="stylesheet" href="css/admin/overtime.css?v=3b">
 <script id="overtime-module" src="js/admin/overtime.js?v=20261201_3"></script>
 <script id="transports-module" src="js/admin/transports.js?v=20261201_3"></script>
 <div id="tr-preview-modal" class="mx-modal hidden" onclick="if(event.target===this)trPreviewClose()">
