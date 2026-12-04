@@ -5529,9 +5529,11 @@ async function authPedirNuevaClave() {
             return out;
         }
         function hvacBuildZoneOrders({ client, date, technician, technicians, groups, base, type = 'PREVENTIVO' }) {
-            const ids = hvacZoneOrderIds(base, groups);
-            return groups.map((g, i) => {
-                const o = { id: ids[i].id, client, date, technician, technicians, equipmentIds: g.ids, zoneId: g.zoneId, zoneName: g.zoneName, ...(g.zoneNames ? { zoneNames: g.zoneNames } : {}), zonePart: ids[i].part, zoneParts: groups.length, zoneBaseId: base, executions: {}, status: 'PENDING', clientSignature: null, invoice: null, createdAt: new Date().toISOString(), maintenanceType: type, tipoRutina: type };
+            const isRev = String(type || '').toUpperCase() === 'REVISION';
+            const effGroups = (isRev && Array.isArray(groups) && groups.length > 1) ? hvacMergeZoneGroups(groups) : groups;
+            const ids = isRev ? [{ id: base, part: null }] : hvacZoneOrderIds(base, effGroups);
+            return effGroups.map((g, i) => {
+                const o = { id: ids[i].id, client, date, technician, technicians, equipmentIds: g.ids, zoneId: g.zoneId, zoneName: g.zoneName, ...(g.zoneNames ? { zoneNames: g.zoneNames } : {}), zonePart: ids[i].part, zoneParts: effGroups.length, zoneBaseId: base, executions: {}, status: 'PENDING', clientSignature: null, invoice: null, createdAt: new Date().toISOString(), maintenanceType: type, tipoRutina: type };
                 linkClientFields(o, client); return o;
             });
         }
@@ -5593,10 +5595,9 @@ async function authPedirNuevaClave() {
                 // de uno para los mismos equipos incluso en la misma semana o mes, y cada
                 // uno recibe su propia proyección y consecutivo. Las revisiones tampoco
                 // se bloquean por repetición dentro de una semana.
-                const selectedWeek = hvacIsoWeekKey(date);
-                const periodProjs = routineType === 'CORRECTIVO' ? [] : monthlyProjections.filter(p=>{
+                const isRevisionRoutine = String(routineType || '').toUpperCase() === 'REVISION';
+                const periodProjs = (routineType === 'CORRECTIVO' || isRevisionRoutine) ? [] : monthlyProjections.filter(p=>{
                     if(!p || p.client!==client || !p.zoneBaseId || (p.maintenanceType||'PREVENTIVO')!==routineType) return false;
-                    if(routineType==='REVISION') return hvacIsoWeekKey(hvacProjectionDate(p))===selectedWeek && !!selectedWeek;
                     return Number(p.month)===month && Number(p.year)===year;
                 });
                 const already=new Set();
@@ -5613,15 +5614,18 @@ async function authPedirNuevaClave() {
                     });
                 }
                 if(routineType==='PREVENTIVO' && equipmentIds.some(id=>already.has(String(id))))return showToast('Uno o más equipos ya están programados en este mes para este cliente.','error');
-                // Plan de facturación: cada grupo = un consecutivo (PRE-000X) con una parte -P# por zona. Sin selección: un solo grupo.
-                const plan=(typeof hvacNrGetPlan==='function'&&hvacNrGetPlan())||[{n:1,groups:hvacGroupEquipmentByZone(equipmentIds),equipmentIds,value:budget,target:periodProjs.length?periodProjs[0].id:'NEW'}];
+                // Plan de facturación: cada grupo = un consecutivo (PRE-000X) con una parte -P# por zona.
+                // Las revisiones siempre usan un consecutivo normal independiente (REV-0010, REV-0011...) sin partes -P#.
+                const fallbackGroups = hvacGroupEquipmentByZone(equipmentIds);
+                const plan=(typeof hvacNrGetPlan==='function'&&hvacNrGetPlan())||[{n:1,groups:(isRevisionRoutine&&fallbackGroups.length>1)?hvacMergeZoneGroups(fallbackGroups):fallbackGroups,equipmentIds,value:isRevisionRoutine?0:budget,target:(!isRevisionRoutine&&periodProjs.length)?periodProjs[0].id:'NEW'}];
                 const orderObjs=[];
                 let k=0;
                 for(const pg of plan){
                     k++;
-                    const sameProj=pg.target&&pg.target!=='NEW'&&(((monthlyProjections.find(p=>p&&p.id===pg.target)||{}).maintenanceType||'PREVENTIVO')===routineType)?monthlyProjections.find(p=>p&&p.id===pg.target):null;
+                    const sameProj=(!isRevisionRoutine)&&pg.target&&pg.target!=='NEW'&&(((monthlyProjections.find(p=>p&&p.id===pg.target)||{}).maintenanceType||'PREVENTIVO')===routineType)?monthlyProjections.find(p=>p&&p.id===pg.target):null;
                     const baseId=sameProj?await hvacBaseIdForProjection(sameProj):await reservePrevId(routineType);
-                    const objs=hvacBuildZoneOrders({client,date,technician,technicians,groups:pg.groups,base:baseId,type:routineType});
+                    const pgGroups=(isRevisionRoutine&&Array.isArray(pg.groups)&&pg.groups.length>1)?hvacMergeZoneGroups(pg.groups):pg.groups;
+                    const objs=hvacBuildZoneOrders({client,date,technician,technicians,groups:pgGroups,base:baseId,type:routineType});
                     objs.forEach(o => { o.maintenanceBudget = Number(pg.value) || 0; o.maintenancePeriodicity = periodicity; });
                     if(sameProj){
                         sameProj.orderIds=[...new Set([...(sameProj.orderIds||[sameProj.orderId]).filter(Boolean),...objs.map(o=>o.id)])];

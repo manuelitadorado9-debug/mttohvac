@@ -14,14 +14,12 @@
   function periodMatrices(){
     var c=($('nr-client')||{}).value, d=($('nr-date')||{}).value; if(!c||!d) return [];
     var dt=new Date(d+'T00:00:00'), m=dt.getMonth()+1, y=dt.getFullYear();
-    var rt=String(($('nr-type')||{}).value||'PREVENTIVO').toUpperCase(), wk=typeof hvacIsoWeekKey==='function'?hvacIsoWeekKey(d):'';
-    // Cada correctivo representa una intervención independiente: no reutiliza
-    // proyecciones de otro correctivo del mismo mes para no bloquear equipos ni
-    // reciclar el consecutivo. Los preventivos sí conservan su agrupación mensual.
-    if(rt==='CORRECTIVO') return [];
+    var rt=String(($('nr-type')||{}).value||'PREVENTIVO').toUpperCase();
+    // Correctivos y revisiones son intervenciones independientes: no reutilizan
+    // consecutivos ni proyecciones anteriores (cada uno recibe su consecutivo normal).
+    if(rt==='CORRECTIVO'||rt==='REVISION') return [];
     return (monthlyProjections||[]).filter(function(p){
       if(!p||p.client!==c||!p.zoneBaseId||(p.maintenanceType||'PREVENTIVO').toUpperCase()!==rt) return false;
-      if(rt==='REVISION') return !!wk && typeof hvacProjectionDate==='function' && hvacIsoWeekKey(hvacProjectionDate(p))===wk;
       return Number(p.month)===m&&Number(p.year)===y;
     });
   }
@@ -47,6 +45,12 @@
   window.hvacNrGetPlan=function(){
     if(isEditing()) return null;
     var zones=zoneList(); if(!zones.length) return null;
+    var rType=String(($('nr-type')||{}).value||'PREVENTIVO').toUpperCase();
+    if(rType==='REVISION'){
+      var revEq=[]; zones.forEach(function(z){revEq=revEq.concat(z.ids);});
+      var revGroups=zones.length>1?hvacMergeZoneGroups(zones):zones;
+      return [{n:1,groups:revGroups,equipmentIds:revEq,value:0,target:'NEW'}];
+    }
     normalize(zones);
     var used=usedNums(zones), mats=periodMatrices(), budget=parseFloat(($('nr-budget')||{}).value)||0;
     if(used.length>1&&!S.touched) autoSplit(zones,used);
@@ -69,6 +73,18 @@
     normalize(zones);
     var used=usedNums(zones), mats=periodMatrices(), multi=used.length>1;
     var rType=String(($('nr-type')||{}).value||'PREVENTIVO').toUpperCase(), isRev=rType==='REVISION', pref=(typeof CONSEC_PREF!=='undefined'&&CONSEC_PREF[rType])||'PRE-';
+    if(isRev){
+      var revBase=prevFormat(consecFreeLocal(pref,1),pref);
+      var revZones=zones.length>1?hvacMergeZoneGroups(zones):zones;
+      var revTotal=eqCount(zones);
+      var rh='<div class="flex items-center justify-between gap-2 flex-wrap mb-2"><p class="font-black text-teal-800 text-xs"><i class="fa-solid fa-layer-group mr-1"></i>Consecutivo de revisión <span class="font-semibold text-slate-500">· '+revTotal+' equipo(s)</span></p></div>';
+      rh+='<div class="rounded-2xl border border-slate-200 p-3 mb-2"><div class="flex items-center justify-between gap-2 flex-wrap mb-1.5"><span class="font-black text-xs">Consecutivo</span><span class="text-[11px]"><b class="font-mono text-teal-800">'+esc(revBase)+'</b> <span class="text-slate-500">nuevo · estimado</span></span></div><ul class="space-y-0.5 mb-1">';
+      rh+='<li class="flex justify-between gap-2 text-[11px]"><span><b class="font-mono">'+esc(revBase)+'</b> · '+esc(revZones[0].zoneName)+'</span><span class="text-slate-500">'+revTotal+' eq.</span></li>';
+      rh+='</ul></div>';
+      rh+='<p class="text-[10px] text-slate-500 mt-1">El número definitivo se asigna al guardar. Cada revisión recibe su propio consecutivo independiente.</p>';
+      box.innerHTML=rh; box.classList.remove('hidden');
+      return;
+    }
     if(multi&&!isRev&&!S.touched) autoSplit(zones,used);
     var newCount=0, h='';
     h+='<div class="flex items-center justify-between gap-2 flex-wrap mb-2"><p class="font-black text-teal-800 text-xs"><i class="fa-solid fa-layer-group mr-1"></i>Zonas y facturación <span class="font-semibold text-slate-500">· '+zones.length+' zona(s), '+eqCount(zones)+' equipo(s)</span></p>';
@@ -130,7 +146,7 @@
   }
   document.addEventListener('change',function(e){
     var t=e.target; if(!t) return;
-    if((t.classList&&t.classList.contains('nr-eq-checkbox'))||t.id==='nr-zone-filter'||t.id==='nr-client'||t.id==='nr-date') render();
+    if((t.classList&&t.classList.contains('nr-eq-checkbox'))||t.id==='nr-zone-filter'||t.id==='nr-client'||t.id==='nr-date'||t.id==='nr-type') render();
   });
   document.addEventListener('input',function(e){
     if(e.target&&e.target.id==='nr-budget'){S.touched=false;render();}
