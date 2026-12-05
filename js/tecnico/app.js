@@ -1280,6 +1280,29 @@ async function authPedirNuevaClave() {
         }
         // id de orden -> sync_ts (sello que pone un trigger de la base en cada escritura) la última vez que nuestra copia quedó al día
         const ORDER_SEEN_TS = new Map();
+        // ---- Anti-pérdida de cierres: si una orden quedó cerrada (firmada/declinada) en este teléfono pero la nube no lo refleja, se reenvía ----
+        const CLOSURE_RETRIES = new Map();
+        function orderIsClosedLocally(o) {
+            return !!o && String(o.status || '').toUpperCase() === 'COMPLETED' && techSignatureDecision(o) !== 'PENDING';
+        }
+        async function orderClosureVerify(cleanId, sent) {
+            if (!orderIsClosedLocally(sent)) return;                         // solo vigilamos cierres
+            await cloudSleep(2500);
+            if (navigator.onLine === false) return;
+            const enc = encodeURIComponent(cleanId);
+            const rows = await supabaseFetch(`hvac_orders?id=eq.${enc}&select=st:payload->>status,dec:payload->>signatureDecision`, 'GET', null, null, { quiet: true, noStore: true });
+            if (!Array.isArray(rows) || !rows[0]) return;
+            const st = String(rows[0].st || '').toUpperCase(), dec = String(rows[0].dec || '').toUpperCase();
+            if ((st === 'COMPLETED' || st === 'BILLED') && (dec === 'SIGNED' || dec === 'DECLINED')) { CLOSURE_RETRIES.delete(cleanId); return; }
+            const n = (CLOSURE_RETRIES.get(cleanId) || 0) + 1;
+            CLOSURE_RETRIES.set(cleanId, n);
+            if (n > 5) { console.warn('[Cierre] No se pudo confirmar el cierre en la nube:', cleanId); return; }
+            console.warn('[Cierre] La nube aún no refleja el cierre; reenviando (intento ' + n + ') ', cleanId);
+            const lo = (typeof workOrders !== 'undefined') && workOrders.find(o => o && cloudCleanId(o.id) === cleanId);
+            const src = (lo && orderIsClosedLocally(lo)) ? lo : sent;
+            src.updatedAt = new Date().toISOString();
+            cloudSaveOrder(src).catch(() => {});
+        }
         function cloudUpsert(table, rawId, obj) {
             const cleanId = cloudCleanId(rawId);
             if (table === 'hvac_orders') { try { localStorage.setItem('HVAC_LIST_DIRTY', '1'); } catch (_) {} }
@@ -1338,6 +1361,7 @@ async function authPedirNuevaClave() {
                 }
                 if (r) {
                     cloudOutboxClear(table, cleanId, queuedEntry.ts);
+                    if (table === 'hvac_orders') { try { orderClosureVerify(cleanId, body); } catch (_) {} }   // comprueba que el cierre quedó realmente en la nube
                     if (table === 'hvac_orders') { const wts = Array.isArray(r) && r[0] && r[0].sync_ts; if (wts) ORDER_SEEN_TS.set(cleanId, wts); else ORDER_SEEN_TS.delete(cleanId); }
                     if (table === 'hvac_orders') { try { egressSet('full:' + cleanId, JSON.stringify(body)); } catch (_) {} }   // lo recién guardado ya es la copia completa más reciente
                 }
@@ -1689,6 +1713,14 @@ async function authPedirNuevaClave() {
                 // No permitir que una respuesta remota atrasada borre progreso local más reciente.
                 if (orderTimestamp(localOrder) >= orderTimestamp(cloudOrder) && orderTimestamp(localOrder) > 0) {
                     const adopted = Object.assign({}, localOrder);
+                    // Auto-reparación: cerrada aquí pero la nube la sigue mostrando pendiente -> se reenvía (una vez por sesión)
+                    try {
+                        const cloudSt = String(cloudOrder.status || 'PENDING').toUpperCase();
+                        if (orderIsClosedLocally(localOrder) && cloudSt !== 'COMPLETED' && cloudSt !== 'BILLED' && !CLOSURE_RETRIES.has('load:' + cloudOrder.id)) {
+                            CLOSURE_RETRIES.set('load:' + cloudOrder.id, 1);
+                            setTimeout(() => { const lo = workOrders.find(o => o && String(o.id) === String(cloudOrder.id)); if (lo) cloudSaveOrder(lo).catch(() => {}); }, 1500);
+                        }
+                    } catch (_) {}
                     adoptAdminFields(adopted, cloudOrder);                       // el progreso local se conserva, la asignación manda la nube
                     const cloudIds = [...new Set((cloudOrder.equipmentIds || []).map(String))].sort();
                     const localIds = [...new Set((localOrder.equipmentIds || []).map(String))].sort();
