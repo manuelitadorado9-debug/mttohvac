@@ -1255,7 +1255,15 @@ async function authPedirNuevaClave() {
             }
             const allDone = ids.length > 0 && ids.every(id => { const e = ex[id]; return !!e && !e.partial && String(e.status || '').toLowerCase() !== 'pending' && String(e.status || '').toLowerCase() !== 'in progress'; });
             const signatureDecision = techSignatureDecision(out);
-            if (!allDone || signatureDecision === 'PENDING') {
+            // Un cierre ya registrado (firmado/declinado y terminado) es definitivo: solo lo deshace un cambio de equipos del administrador.
+            const closureLocked = !assignmentChanged && signatureDecision !== 'PENDING' &&
+                ((String(local.status || '').toUpperCase() === 'COMPLETED' && !!local.technicianFinished) ||
+                 (String(remote.status || '').toUpperCase() === 'COMPLETED' && !!remote.technicianFinished));
+            if (closureLocked) {
+                out.status = 'COMPLETED';
+                out.technicianFinished = true;
+                out.technicianFinishedAt = out.technicianFinishedAt || remote.technicianFinishedAt || local.technicianFinishedAt || out.signatureDecisionAt || (out.clientSignature && out.clientSignature.timestamp) || null;
+            } else if (!allDone || signatureDecision === 'PENDING') {
                 out.status = 'PENDING';
                 out.technicianFinished = false;
                 out.technicianFinishedAt = null;
