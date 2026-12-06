@@ -1698,8 +1698,7 @@ async function authPedirNuevaClave() {
             Object.keys(a).forEach(k => {
                 const x = a[k], y = b[k];
                 if (!y || typeof y !== 'object') { out[k] = x; return; }
-                const tx = Date.parse((x && x.timestamp) || '') || 0, ty = Date.parse((y && y.timestamp) || '') || 0;
-                out[k] = (ty > tx) ? y : x;
+                out[k] = HVAC.mergeExec(x, y);   // misma regla que el técnico: más reciente, luego más avanzada; una liviana nunca pisa una completa
             });
             return out;
         }
@@ -2233,6 +2232,7 @@ async function authPedirNuevaClave() {
         // Avance confirmado por la nube hace poco para una orden con detalle local; null si no aplica (p. ej. hay cambios locales sin enviar).
         function hvacLiveProgress(o) {
             try {
+                if (HVAC.orderIsClosed(o)) return null;
                 const pc = hvacProgressCache.get(String(o && o.id));
                 const n = new Set(((o && o.equipmentIds) || []).map(String).filter(Boolean)).size;
                 if (!pc || !pc.ok || Number(pc.total) !== n || Date.now() - pc.at > HVAC_PROGRESS_TTL + 60 * 1000) return null;
@@ -6466,11 +6466,12 @@ async function authPedirNuevaClave() {
 
             currentHubTab = 'equipos';
             updateHubTabButtons();
-            renderOrderHubEquipments(order);
+            // Primero se cargan los equipos de ESTA orden y recién después se pinta el avance (antes se pintaba con el catálogo vacío y salía 0 %).
             if ((order.equipmentIds || []).some(id => !equipmentCatalog.some(e => String(e.id) === String(id) || String(e.code) === String(id)))) {
-                await ensureOrderEquipments(order); // solo los equipos de esta orden
-                if (String(currentExecOrderId) === String(orderId)) renderOrderHubEquipments(order);
+                try { await ensureOrderEquipments(order); } catch (e) { console.warn('[Hub] No se pudieron cargar los equipos de la orden:', e); }
+                if (String(currentExecOrderId) !== String(orderId)) return;
             }
+            renderOrderHubEquipments(order);
         }
 
         function closeOrderHubModal() {
@@ -6652,6 +6653,7 @@ async function authPedirNuevaClave() {
                 `);
             });
 
+            if (eqIds.length > 0 && HVAC.orderIsClosed(order)) completedCount = eqIds.length;   // rutina cerrada: el hub no la muestra incompleta
             const percent = eqIds.length > 0 ? Math.round((completedCount / eqIds.length) * 100) : 0;
             document.getElementById('hub-progress-bar').style.width = `${percent}%`;
             document.getElementById('hub-progress-text').innerText = `${completedCount} de ${eqIds.length} equipos finalizados (${percent}%)`;
@@ -9518,7 +9520,7 @@ async function authPedirNuevaClave() {
         function hvacExecutionIsFinalized(order, eqId) {
             const eq = equipmentCatalog.find(e => String(e.id) === String(eqId) || String(e.code) === String(eqId)) || { id: eqId, code: eqId, type: 'EXTRACTOR' };
             const executions = (order && order.executions) || {};
-            const exec = executions[eqId] || executions[eq.id] || executions[eq.code] || executions[String(eq.id)] || executions[String(eq.code)];
+            const exec = HVAC.pickBestExec(executions[eqId], executions[eq.id], executions[eq.code], executions[String(eq.id)], executions[String(eq.code)]);
             if (!exec || typeof exec !== 'object' || !exec.timestamp) return false;
             const evidenceRequired = exec.evidenceRequired === true || Number(exec.evidenceRequirementVersion) >= 1;
             const orderStatus = String(order.status || '').toUpperCase();
@@ -9528,7 +9530,7 @@ async function authPedirNuevaClave() {
                 !!(signature && (signature.signatureImg || signature.image || (signature.timestamp && String(signature.name || '').trim())));
             if (evidenceRequired || (!alreadyClosed && exec.timestamp)) {
                 const photoArrays = ['photos', 'fotosAntes', 'fotosDespues', 'fotosAdicionales'];
-                const hasEvidence = exec._liteHasEvidence === true || Number(exec.photosCount) > 0 || photoArrays.some(k => Array.isArray(exec[k]) && exec[k].some(Boolean));
+                const hasEvidence = exec._liteHasEvidence === true || HVAC.execEvidenceUnknown(exec) || Number(exec.photosCount) > 0 || photoArrays.some(k => Array.isArray(exec[k]) && exec[k].some(Boolean));
                 if (!hasEvidence) return false;
             }
 
@@ -9553,6 +9555,8 @@ async function authPedirNuevaClave() {
         function hvacOrderProgress(order) {
             const ids = [...new Set((order && order.equipmentIds || []).map(String).filter(Boolean))];
             const total = ids.length;
+            // Rutina cerrada (firmada/sin firma/facturada): avance completo; el detalle parcial del listado no la reabre.
+            if (total > 0 && HVAC.orderIsClosed(order)) return { total, done: total, pending: 0, percent: 100, complete: true };
             const done = ids.filter(id => hvacExecutionIsFinalized(order, id)).length;
             // Fórmula contractual compartida con tecnico.html: equipos finalizados / asignados.
             const percent = total ? Math.round(done / total * 100) : 0;
@@ -9892,7 +9896,11 @@ async function authPedirNuevaClave() {
                 const eqIds = [...new Set((o.equipmentIds || []).map(String).filter(Boolean))];
                 let doneCount = null, percent = null;
                 let progressTitle = 'Consultando avance real; el listado no descarga fotos ni payload completo.';
-                if (o._hvacSummaryOnly) {
+                if (eqIds.length && HVAC.orderIsClosed(o)) {
+                    doneCount = eqIds.length;
+                    percent = 100;
+                    progressTitle = 'Rutina cerrada: todos los equipos finalizados.';
+                } else if (o._hvacSummaryOnly) {
                     // Fuente directa: executions ya viene en el resumen desde Supabase.
                     if (o.executions && Object.keys(o.executions).length && eqIds.length) {
                         const p = hvacOrderProgress(o);
