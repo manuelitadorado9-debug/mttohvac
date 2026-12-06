@@ -1235,7 +1235,7 @@ async function authPedirNuevaClave() {
                 ['signatureDecision', 'signatureDecisionAt', 'signatureDecisionBy', 'signatureDecisionReason', 'clientSignature']
                     .forEach(k => { if (remote[k] !== undefined) out[k] = remote[k]; });
             }
-            Object.entries(local.executions || {}).forEach(([k, v]) => { if (!ex[k] || execTs(v) >= execTs(ex[k])) ex[k] = v; });
+            Object.entries(local.executions || {}).forEach(([k, v]) => { ex[k] = ex[k] ? HVAC.mergeExec(v, ex[k]) : v; });   // gana la más reciente; a igual fecha, la más avanzada; nunca una liviana sobre una completa
             out.executions = ex;
             if (remote.technicianFinished) { out.technicianFinished = true; out.technicianFinishedAt = remote.technicianFinishedAt; }
             adoptAdminFields(out, remote);
@@ -1253,16 +1253,18 @@ async function authPedirNuevaClave() {
                 out.technicianFinished = false;
                 out.technicianFinishedAt = null;
             }
-            const allDone = ids.length > 0 && ids.every(id => { const e = ex[id]; return !!e && !e.partial && String(e.status || '').toLowerCase() !== 'pending' && String(e.status || '').toLowerCase() !== 'in progress'; });
+            const allDone = ids.length > 0 && ids.every(id => { const eqq = techFindEq(id); const e = HVAC.pickBestExec(ex[id], eqq && ex[eqq.code]); return !!e && !e.partial && String(e.status || '').toLowerCase() !== 'pending' && String(e.status || '').toLowerCase() !== 'in progress'; });
             const signatureDecision = techSignatureDecision(out);
             // Un cierre ya registrado (firmado/declinado y terminado) es definitivo: solo lo deshace un cambio de equipos del administrador.
             const closureLocked = !assignmentChanged && signatureDecision !== 'PENDING' &&
-                ((String(local.status || '').toUpperCase() === 'COMPLETED' && !!local.technicianFinished) ||
-                 (String(remote.status || '').toUpperCase() === 'COMPLETED' && !!remote.technicianFinished));
+                (HVAC.orderIsClosed(local) || HVAC.orderIsClosed(remote));
             if (closureLocked) {
-                out.status = 'COMPLETED';
-                out.technicianFinished = true;
-                out.technicianFinishedAt = out.technicianFinishedAt || remote.technicianFinishedAt || local.technicianFinishedAt || out.signatureDecisionAt || (out.clientSignature && out.clientSignature.timestamp) || null;
+                // Firmada/declinada y cerrada en la nube o en este teléfono: NUNCA se recalcula a PENDIENTE con datos parciales del listado.
+                out.status = (String(local.status || '').toUpperCase() === 'BILLED' || String(remote.status || '').toUpperCase() === 'BILLED') ? 'BILLED' : 'COMPLETED';
+                if (local.technicianFinished || remote.technicianFinished) {
+                    out.technicianFinished = true;
+                    out.technicianFinishedAt = out.technicianFinishedAt || remote.technicianFinishedAt || local.technicianFinishedAt || out.signatureDecisionAt || (out.clientSignature && out.clientSignature.timestamp) || null;
+                }
             } else if (!allDone || signatureDecision === 'PENDING') {
                 out.status = 'PENDING';
                 out.technicianFinished = false;
@@ -1730,6 +1732,16 @@ async function authPedirNuevaClave() {
                         }
                     } catch (_) {}
                     adoptAdminFields(adopted, cloudOrder);                       // el progreso local se conserva, la asignación manda la nube
+                    // Si la nube ya tiene la rutina cerrada (firmada/declinada) y los equipos son los mismos, el cierre de la nube manda.
+                    try {
+                        const sameIds = (a, b) => { const x = [...new Set((a || []).map(String))].sort(), y = [...new Set((b || []).map(String))].sort(); return x.length === y.length && x.every((v, i) => v === y[i]); };
+                        if (HVAC.orderIsClosed(cloudOrder) && sameIds(cloudOrder.equipmentIds, localOrder.equipmentIds)) {
+                            adopted.status = cloudOrder.status;
+                            ['signatureDecision', 'signatureDecisionAt', 'signatureDecisionBy', 'signatureDecisionReason'].forEach(k => { if (cloudOrder[k] !== undefined) adopted[k] = cloudOrder[k]; });
+                            if (cloudOrder.clientSignature && (!adopted.clientSignature || adopted.clientSignature._lite || !adopted.clientSignature.signatureImg)) adopted.clientSignature = Object.assign({}, adopted.clientSignature || {}, cloudOrder.clientSignature);
+                            if (cloudOrder.technicianFinished) { adopted.technicianFinished = true; if (cloudOrder.technicianFinishedAt) adopted.technicianFinishedAt = cloudOrder.technicianFinishedAt; }
+                        }
+                    } catch (_) {}
                     const cloudIds = [...new Set((cloudOrder.equipmentIds || []).map(String))].sort();
                     const localIds = [...new Set((localOrder.equipmentIds || []).map(String))].sort();
                     if (cloudIds.length !== localIds.length || cloudIds.some((id, i) => id !== localIds[i])) {
@@ -2050,7 +2062,7 @@ async function authPedirNuevaClave() {
             cur.executions = cur.executions || {};
             Object.entries(remote.executions || {}).forEach(([k, v]) => {
                 const l = cur.executions[k];
-                if (!l || l._lite || execTs(v) > execTs(l)) cur.executions[k] = v;
+                cur.executions[k] = (!l || l._lite) ? v : HVAC.mergeExec(l, v);
             });
             hvacStripLiteFlags(cur);
             try { localStorage.setItem('HVAC_ORDERS_BACKUP', JSON.stringify(workOrders)); } catch (_) {}
@@ -2394,11 +2406,13 @@ async function authPedirNuevaClave() {
 
         function techExecFor(order, eqId) {
             const eq = techFindEq(eqId);
-            return order.executions && (order.executions[eqId] || (eq && order.executions[eq.code]));
+            const ex = order && order.executions;
+            if (!ex) return undefined;
+            return HVAC.pickBestExec(ex[eqId], eq && eq.code != null ? ex[eq.code] : undefined, eq && eq.id != null ? ex[eq.id] : undefined) || undefined;
         }
 
         function techExecHasEvidencePhoto(exec) {
-            return !!(exec && (Number(exec.photosCount) > 0 || ['photos', 'fotosAntes', 'fotosDespues', 'fotosAdicionales']
+            return !!(exec && (Number(exec.photosCount) > 0 || exec._liteHasEvidence === true || HVAC.execEvidenceUnknown(exec) || ['photos', 'fotosAntes', 'fotosDespues', 'fotosAdicionales']
                 .some(k => Array.isArray(exec[k]) && exec[k].some(Boolean))));
         }
         function techOrderWasAlreadyClosed(order) {
@@ -2411,6 +2425,10 @@ async function authPedirNuevaClave() {
         function techOrderProgress(order) {
             const ids = [...new Set((order && order.equipmentIds || []).map(String).filter(Boolean))];
             const total = ids.length;
+            // Rutina cerrada (firmada o sin firma): el avance es total/total. El listado liviano no trae todo el detalle y no debe reabrirla.
+            if (total > 0 && HVAC.orderIsClosed(order)) {
+                return { total, done: total, pending: 0, percent: 100, allDone: true, known: true, source: 'closed' };
+            }
             const server = order && order._serverProgress;
             // Si el detalle local ya contiene la nueva regla de evidencia, el cálculo RPC
             // antiguo no puede declarar completa una ejecución sin foto.
@@ -2467,6 +2485,7 @@ async function authPedirNuevaClave() {
         }
         function techEffectiveStatus(order) {
             if (String(order && order.status || '').toUpperCase() === 'BILLED') return 'BILLED';
+            if (HVAC.orderIsClosed(order)) return 'COMPLETED';
             return techOrderNeedsWork(order) ? 'PENDING' : 'COMPLETED';
         }
         function keepOrderPendingForSignature(order) {
