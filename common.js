@@ -14,6 +14,64 @@
   };
 
 
+
+  /* ---------- Reglas únicas de avance/cierre de rutinas (admin + técnico) ----------
+     Un solo criterio para todas las pantallas: así el listado, el hub y la nube no discrepan. */
+  // Rango de una ejecución: 3 = FINALIZADO, 2 = completa, 1 = parcial, 0 = sin informe, -1 = inexistente
+  HVAC.execRank = function (e) {
+    if (!e || typeof e !== 'object') return -1;
+    if (!e.timestamp) return 0;
+    if (String(e.status || '').toUpperCase() === 'FINALIZADO') return 3;
+    return e.partial === true ? 1 : 2;
+  };
+  // Entre varias copias de la ejecución de un mismo equipo (clave por id y por código) elige la más avanzada/reciente.
+  HVAC.pickBestExec = function () {
+    let best = null;
+    for (let i = 0; i < arguments.length; i++) {
+      const c = arguments[i];
+      if (!c || typeof c !== 'object') continue;
+      if (!best) { best = c; continue; }
+      const tb = Date.parse(best.timestamp || '') || 0, tc = Date.parse(c.timestamp || '') || 0;
+      if (tc > tb) { best = c; continue; }
+      if (tc === tb) {
+        const rb = HVAC.execRank(best), rc = HVAC.execRank(c);
+        if (rc > rb || (rc === rb && best._lite && !c._lite)) best = c;
+      }
+    }
+    return best;
+  };
+  // Fusiona dos copias de la misma ejecución: gana la más reciente; a igual fecha, la más avanzada; una copia liviana nunca pisa una completa.
+  HVAC.mergeExec = function (a, b) {
+    if (!a || typeof a !== 'object') return b;
+    if (!b || typeof b !== 'object') return a;
+    const ta = Date.parse(a.timestamp || '') || 0, tb = Date.parse(b.timestamp || '') || 0;
+    if (ta !== tb) {
+      const newer = ta > tb ? a : b, older = ta > tb ? b : a;
+      return (newer._lite && !older._lite && HVAC.execRank(older) >= HVAC.execRank(newer)) ? older : newer;
+    }
+    const ra = HVAC.execRank(a), rb = HVAC.execRank(b);
+    if (ra !== rb) return ra > rb ? a : b;
+    return (a._lite && !b._lite) ? b : a;
+  };
+  // Una orden está CERRADA cuando la nube la marca COMPLETED/BILLED y existe decisión de firma (firmada o sin firma).
+  // Un cierre así es definitivo: solo lo deshace el administrador cambiando los equipos (eso reinicia estado y firma).
+  HVAC.orderIsClosed = function (o) {
+    if (!o) return false;
+    const st = String(o.status || '').toUpperCase();
+    if (st === 'BILLED') return true;
+    if (st !== 'COMPLETED') return false;
+    const d = String(o.signatureDecision || '').trim().toUpperCase();
+    if (d === 'SIGNED' || d === 'DECLINED') return true;
+    const sig = o.clientSignature;
+    if (!sig || typeof sig !== 'object') return false;
+    const name = String(sig.name || '').trim();
+    return !!(sig.signatureImg || sig.image || (sig.timestamp && name) || /sin\s+firma/i.test(name));
+  };
+  // Una ejecución liviana de una vista antigua no trae indicador de fotos: no se puede exigir evidencia que no se puede ver.
+  HVAC.execEvidenceUnknown = function (e) {
+    return !!(e && e._lite && e.photosCount === undefined && e._liteHasEvidence === undefined);
+  };
+
   /* ---------- Formato numérico con punto de miles garantizado (incluye 1.000 a 9.999) ---------- */
   HVAC.fmtNum = function (val, decimals) {
     const num = Number(val);
@@ -356,8 +414,8 @@
   };
 
   /* ---------- PWA: registro SW + actualización obligatoria segura ---------- */
-  const HVAC_APP_VERSION = '2026.12.01.3';
-  const HVAC_BUILD = '2026.12.01.3';   // lo reemplaza tools/stamp-build.mjs en cada despliegue
+  const HVAC_APP_VERSION = '2026.12.06.1';
+  const HVAC_BUILD = '2026.12.06.1';   // lo reemplaza tools/stamp-build.mjs en cada despliegue
   global.HVAC_BUILD = HVAC_BUILD;
   global.HVAC_APP_VERSION = HVAC_APP_VERSION;
   HVAC.pwa = {

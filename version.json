@@ -1,7 +1,7 @@
 {
-  "version": "2026.12.01.3",
-  "minimumVersion": "2026.12.01.3",
+  "version": "2026.12.06.1",
+  "minimumVersion": "2026.12.06.1",
   "force": true,
-  "build": "2026.12.01.3",
-  "message": "Versión 2026.12.01.3: descarga directa de PDF sin fallo de canal SW, punto de miles, trazabilidad completa y revisiones."
+  "build": "2026.12.06.1",
+  "message": "Versión 2026.12.06.1: sincronización de rutinas con varios técnicos corregida; una rutina cerrada y firmada ya no vuelve a pendiente."
 }
