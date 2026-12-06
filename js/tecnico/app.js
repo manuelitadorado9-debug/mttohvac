@@ -3031,6 +3031,8 @@ async function authPedirNuevaClave() {
                 correctiveDesc,
                 photos: tempPhotosList,
                 partial: !!partial,
+                executedBy: ((techCurrentUserRecord() || {}).name) || '',
+                executedById: ((techCurrentUserRecord() || {}).id) || null,
                 timestamp: new Date().toISOString()
             };
 
