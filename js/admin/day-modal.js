@@ -22,7 +22,7 @@ async function planDayOpen(day) {
         supabaseFetch('programacion_personal?select=*&fecha_programada=eq.' + day + '&order=created_at.asc', 'GET', null, null, { quiet: true }),
         supabaseFetch('asistencia?select=*&fecha=eq.' + day + '&order=hora.asc', 'GET', null, null, { quiet: true })
     ]);
-    const orders = workOrders.filter(o => o && !String(o.id).startsWith('HIST-')).filter(o => String(o.date || '').slice(0, 10) === day
+    const orders = workOrders.filter(o => o && !String(o.id).startsWith('HIST-')).filter(o => (typeof planSpan === 'function' ? (() => { const sp = planSpan(o); return sp.start <= day && day <= sp.ext; })() : String(o.date || '').slice(0, 10) === day)
         || Object.values(o.executions || {}).some(e => e && String(e.timestamp || '').slice(0, 10) === day));
     let nExec = 0, nPhotos = 0;
     const orderHtml = orders.map(o => {

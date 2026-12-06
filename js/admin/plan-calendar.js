@@ -10,37 +10,70 @@ function planCalLoadLib() {
     return planCalLib = add('https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js')
         .then(() => add('https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.15/locales/es.global.min.js').catch(() => {}));
 }
+const PLAN_GRACE_DAYS = 15;   // días máximos de prórroga visibles después de la fecha de fin (mientras la rutina siga sin cerrarse)
+const planDay = d => String(d || '').slice(0, 10);
+const planAddDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+const planToday = () => new Date().toLocaleDateString('en-CA');
+const planIsClosed = o => ['COMPLETED', 'BILLED'].includes(String(o.status || '').toUpperCase());
 const planOrders = () => workOrders.filter(o => o && o.date && !String(o.id || '').startsWith('HIST-') && (!document.getElementById('plan-cal-tech').value || orderTechs(o).includes(document.getElementById('plan-cal-tech').value)));
+/* Rango de una rutina: [inicio, fin planificado, fin con prórroga]. Sin fecha de fin = un solo día (como antes). */
+function planSpan(o) {
+    const start = planDay(o.date); let end = planDay(o.endDate); if (!end || end < start) end = start;
+    let ext = end;
+    if (!planIsClosed(o)) { const lim = planAddDays(end, PLAN_GRACE_DAYS), t = planToday(); if (t > end) ext = t < lim ? t : lim; }
+    return { start, end, ext };
+}
+/* Equipos finalizados de una rutina (usa el avance real del técnico) */
+function planDoneEq(o) {
+    const n = new Set((o.equipmentIds || []).map(String).filter(Boolean)).size;
+    if (planIsClosed(o)) return n;
+    try {
+        if (o._hvacSummaryOnly) { const pc = hvacProgressCache.get(String(o.id)); return pc && pc.ok ? Math.min(n, pc.done) : 0; }
+        return hvacOrderProgress(o).done;
+    } catch (e) { return 0; }
+}
 function planCalEvents() {
-    return planOrders().map(o => {
-        const done = String(o.status).toUpperCase() === 'COMPLETED', n = (o.equipmentIds || []).length;
-        return { id: o.id, start: String(o.date).slice(0, 10), allDay: true, title: `${done ? '✓ ' : ''}${o.technician || 'Sin técnico'} · ${o.client || ''} (${n})`,
-            backgroundColor: planColor(orderTechs(o)[0]), borderColor: planColor(orderTechs(o)[0]), classNames: done ? ['opacity-60'] : [], extendedProps: { o } };
+    const out = [], today = planToday();
+    planOrders().forEach(o => {
+        const done = planIsClosed(o), n = (o.equipmentIds || []).length, sp = planSpan(o), col = planColor(orderTechs(o)[0]);
+        const title = `${done ? '✓ ' : ''}${o.technician || 'Sin técnico'} · ${o.client || ''} (${n})`;
+        out.push({ id: o.id, start: sp.start, end: planAddDays(sp.end, 1), allDay: true, title, backgroundColor: col, borderColor: col, classNames: done ? ['opacity-60'] : [], extendedProps: { o } });
+        if (sp.ext > sp.end) out.push({ id: o.id + '#ext', start: planAddDays(sp.end, 1), end: planAddDays(sp.ext, 1), allDay: true, title: `⏳ Prórroga · ${o.client || ''}`,
+            backgroundColor: '#fef3c7', borderColor: '#d97706', textColor: '#92400e', extendedProps: { o, ext: true } });
     });
+    return out;
 }
 async function planCalFetchRange(start, end) {
-    const s = start.toLocaleDateString('en-CA'), e = end.toLocaleDateString('en-CA');
-    const rows = await cloudFetchOrderSummaries(`&id=not.like.HIST-*&payload->>date=gte.${s}&payload->>date=lt.${e}&order=payload->>date.asc&limit=500`);
-    if (Array.isArray(rows)) mergeOrderSummariesIntoList(rows);
+    const s = start.toLocaleDateString('en-CA'), e = end.toLocaleDateString('en-CA'), back = planAddDays(s, -(PLAN_GRACE_DAYS + 120));
+    const base = '&id=not.like.HIST-*&limit=500';
+    const qs = [
+        `${base}&payload->>date=gte.${s}&payload->>date=lt.${e}&order=payload->>date.asc`,                                   // inician en el rango
+        `${base}&payload->>date=lt.${s}&payload->>endDate=gte.${s}&order=payload->>date.asc`,                                 // empezaron antes y terminan en/después del rango
+        `${base}&payload->>date=gte.${back}&payload->>date=lt.${s}&payload->>status=in.(PENDING,IN_PROGRESS)&order=payload->>date.asc`   // sin cerrar (prórroga)
+    ];
+    const res = await Promise.all(qs.map(q => cloudFetchOrderSummaries(q).catch(() => null)));
+    const all = [].concat(...res.filter(Array.isArray));
+    if (all.length) mergeOrderSummariesIntoList(all);
+    try { await hvacRefreshProgress(planOrders().filter(o => planSpan(o).start < e && planSpan(o).ext >= s)); } catch (e2) {}
 }
 function planCalLoad() {
     if (!planCal) return;
     const v = planCal.view, from = v.currentStart.toLocaleDateString('en-CA'), to = v.currentEnd.toLocaleDateString('en-CA');
     document.getElementById('plan-load-title').textContent = v.title;
     const t = {};
-    planOrders().filter(o => String(o.date).slice(0, 10) >= from && String(o.date).slice(0, 10) < to).forEach(o => {
-        const n = (o.equipmentIds || []).length, d = String(o.date).slice(0, 10);
+    planOrders().filter(o => { const d = planDay(o.date); return d >= from && d < to; }).forEach(o => {
+        const closed = planIsClosed(o), eqDone = planDoneEq(o);
         (orderTechs(o).length ? orderTechs(o) : ['Sin técnico']).forEach(k => {
-            const r = t[k] = t[k] || { ord: 0, eq: 0, done: 0, days: {} };
-            r.ord++; r.eq += n; if (String(o.status).toUpperCase() === 'COMPLETED') r.done++; r.days[d] = (r.days[d] || 0) + n;
+            const r = t[k] = t[k] || { ord: 0, eq: 0, open: 0 };
+            r.ord++; r.eq += eqDone; if (!closed) r.open++;
         });
     });
-    const list = Object.entries(t).sort((a, b) => b[1].eq - a[1].eq), max = Math.max(1, ...list.map(([, r]) => r.eq));
-    document.getElementById('plan-load').innerHTML = list.length ? list.map(([k, r]) => {
-        const peak = Math.max(...Object.values(r.days));
-        return `<div><div class="flex justify-between text-[11px] font-bold text-slate-700"><span>${esc(k)}</span><span>${r.eq} equipos · ${r.ord} rutinas · ${Math.round(r.done / r.ord * 100)}% cerradas · pico ${peak}/día</span></div>
-        <div class="h-2.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full" style="width:${Math.round(r.eq / max * 100)}%;background:${planColor(k)}"></div></div></div>`;
-    }).join('') : '<div class="text-xs text-slate-400">Sin mantenimientos programados en este periodo.</div>';
+    const list = Object.entries(t).sort((a, b) => b[1].ord - a[1].ord);
+    const box = (n, l, c) => `<div class="rounded-xl border border-slate-200 bg-slate-50 py-2 px-1 text-center"><div class="text-base font-black" style="color:${c}">${n}</div><div class="text-[10px] font-bold text-slate-500 leading-tight">${l}</div></div>`;
+    document.getElementById('plan-load').innerHTML = list.length ? list.map(([k, r]) =>
+        `<div class="rounded-2xl border border-slate-200/80 p-3"><div class="flex items-center gap-2 mb-2 text-xs font-black text-slate-800"><span class="inline-block w-2.5 h-2.5 rounded-full" style="background:${planColor(k)}"></span>${esc(k)}</div>
+        <div class="grid grid-cols-3 gap-2">${box(r.ord, 'Rutinas asignadas', '#0f172a')}${box(r.eq, 'Equipos finalizados', '#16a34a')}${box(r.open, 'Pendientes por cerrar', r.open ? '#d97706' : '#64748b')}</div></div>`).join('')
+        : '<div class="text-xs text-slate-400">Sin mantenimientos programados en este periodo.</div>';
 }
 function planCalRefresh() { if (planCal) { planCal.refetchEvents(); planCalLoad(); } }
 async function planCalInit() {
@@ -57,6 +90,7 @@ async function planCalInit() {
         events: (info, ok) => ok(planCalEvents()),
         datesSet: async info => { await planCalFetchRange(info.start, info.end); planCal.refetchEvents(); planCalLoad(); },
         eventClick: i => planDayOpen(String(i.event.startStr).slice(0, 10)),
+        eventDidMount: i => { const o = i.event.extendedProps.o; if (o && i.event.extendedProps.ext) i.el.title = 'Prórroga: pasó la fecha de fin (' + planDay(o.endDate) + ') y la rutina aún no se cierra'; },
     });
     planCal.render();
 }

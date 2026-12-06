@@ -2095,6 +2095,7 @@ async function authPedirNuevaClave() {
             'order_id:payload->>id',
             'client:payload->>client',
             'order_date:payload->>date',
+            'end_date:payload->>endDate',
             'created_at:payload->>createdAt',
             'updated_at:payload->>updatedAt',
             'status:payload->>status',
@@ -2148,7 +2149,7 @@ async function authPedirNuevaClave() {
             if (Array.isArray(row.pickup_history)) toolPickup.history = row.pickup_history;
             const n = v => v == null || v === '' ? undefined : Number(v);
             return {
-                id: String(id), client: row.client || '', date: row.order_date || '',
+                id: String(id), client: row.client || '', date: row.order_date || '', endDate: row.end_date || '',
                 createdAt: row.created_at || '', updatedAt: row.updated_at || '',
                 status: String(row.status || 'PENDING').toUpperCase(),
                 technician: row.technician || '',
@@ -5240,6 +5241,7 @@ async function authPedirNuevaClave() {
         function nrResetForm() {
             document.getElementById('nr-client').value = '';
             document.getElementById('nr-date').value = '';
+            { const ne = document.getElementById('nr-end-date'); if (ne) ne.value = ''; }
             document.getElementById('nr-budget').value = '';
             const per = document.getElementById('nr-periodicity'); if (per) per.selectedIndex = 0;
             const nrT = document.getElementById('nr-type'); if (nrT) nrT.value = 'PREVENTIVO';
@@ -5320,6 +5322,7 @@ async function authPedirNuevaClave() {
             }
             nrTypeChanged();
             document.getElementById('nr-date').value = String(order.date || '').slice(0, 10);
+            { const ne = document.getElementById('nr-end-date'); if (ne) ne.value = String(order.endDate || '').slice(0, 10); }
 
             // Técnicos: solo técnicos activos son seleccionables; los inactivos históricos se muestran en solo lectura
             const box = document.getElementById('nr-tech');
@@ -5368,6 +5371,8 @@ async function authPedirNuevaClave() {
             if (!order) return showToast('No se encontró la rutina a editar.', 'error');
 
             const date = document.getElementById('nr-date').value;
+            const endDate = ((document.getElementById('nr-end-date') || {}).value || '').slice(0, 10);
+            if (endDate && endDate < date) return showToast('La fecha de fin no puede ser anterior a la fecha programada.', 'error');
             let technicians = techPickerValues('nr-tech');
             const isHistoricalOrder = order.status === 'COMPLETED' || order.status === 'BILLED';
             if (!date) return showToast('Completa los campos obligatorios (fecha y técnico).', 'error');
@@ -5391,6 +5396,7 @@ async function authPedirNuevaClave() {
                 !confirm(`La rutina ya está ${order.status === 'BILLED' ? 'facturada' : 'completada'}. Los ${added.length} equipo(s) nuevo(s) quedarán sin ejecutar. ¿Continuar?`)) return;
 
             order.date = date;
+            if (endDate) order.endDate = endDate; else delete order.endDate;
             order.technicians = technicians;
             order.technician = technicians.join(', ');
             order.equipmentIds = equipmentIds;
@@ -5580,6 +5586,8 @@ async function authPedirNuevaClave() {
             const periodicity = routineType === 'PREVENTIVO' ? document.getElementById('nr-periodicity').value : 'Sin periodicidad';   // correctivo/revisión: no programados
             const budget = parseFloat(document.getElementById('nr-budget').value) || 0;
             const date = document.getElementById('nr-date').value;
+            const endDate = ((document.getElementById('nr-end-date') || {}).value || '').slice(0, 10);
+            if (endDate && date && endDate < date) return showToast('La fecha de fin no puede ser anterior a la fecha programada.', 'error');
             const technicians = techPickerValues('nr-tech'); const technician = technicians.join(', ');
             const equipmentIds = Array.from(document.querySelectorAll('.nr-eq-checkbox:checked')).map(c => c.value);
             if (!client || !periodicity || !date || !technician) return showToast("Completa todos los campos obligatorios.", "error");
@@ -5626,7 +5634,7 @@ async function authPedirNuevaClave() {
                     const baseId=sameProj?await hvacBaseIdForProjection(sameProj):await reservePrevId(routineType);
                     const pgGroups=(isRevisionRoutine&&Array.isArray(pg.groups)&&pg.groups.length>1)?hvacMergeZoneGroups(pg.groups):pg.groups;
                     const objs=hvacBuildZoneOrders({client,date,technician,technicians,groups:pgGroups,base:baseId,type:routineType});
-                    objs.forEach(o => { o.maintenanceBudget = Number(pg.value) || 0; o.maintenancePeriodicity = periodicity; });
+                    objs.forEach(o => { o.maintenanceBudget = Number(pg.value) || 0; o.maintenancePeriodicity = periodicity; if (endDate) o.endDate = endDate; });
                     if(sameProj){
                         sameProj.orderIds=[...new Set([...(sameProj.orderIds||[sameProj.orderId]).filter(Boolean),...objs.map(o=>o.id)])];
                         sameProj.equipmentIds=[...new Set([...(sameProj.equipmentIds||[]).map(String),...pg.equipmentIds.map(String)])];
