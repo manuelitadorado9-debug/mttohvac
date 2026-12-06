@@ -2048,7 +2048,7 @@ async function authPedirNuevaClave() {
             'admin-dashboard': () => renderAdminDashboard(),
             'admin-clients': () => renderClientCatalog(),
             'admin-users': () => renderUsersModule(),
-            'admin-planning': () => { renderPlanningModule(); planCalInit(); },
+            'admin-planning': () => { renderPlanningModule(); planCalInit(); if (typeof planTabsReset === 'function') planTabsReset(); },
             'admin-agenda': () => renderAgendaModule(),
             'admin-caja': () => renderCajaModule(),
             'admin-history': () => renderHistoryModule(),

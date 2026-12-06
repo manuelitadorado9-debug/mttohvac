@@ -49,25 +49,62 @@ async function planCalFetchRange(start, end) {
     if (all.length) mergeOrderSummariesIntoList(all);
     try { await hvacRefreshProgress(planOrders().filter(o => planSpan(o).start < e && planSpan(o).end >= s)); } catch (e2) {}
 }
+/* Equipos finalizados POR TÉCNICO: cada ejecución guarda quién la hizo (executedBy). Cache: orden -> [{by, n}] */
+const planExecCache = new Map();
+const planQ = a => a.map(x => '"' + String(x).replace(/"/g, '') + '"').join(',');
+async function planFetchExec(ids) {
+    const need = ids.filter(id => { const c = planExecCache.get(id); return !c || Date.now() - c.at > 60000; });
+    if (!need.length) return false;
+    let done = false;
+    for (let i = 0; i < need.length; i += 40) {
+        const chunk = need.slice(i, i + 40);
+        let rows = await supabaseFetch('rpc/hvac_orders_exec_by_user', 'POST', { p_ids: chunk }, null, { quiet: true, noStore: true });
+        const by = new Map(chunk.map(id => [id, []]));
+        if (Array.isArray(rows)) rows.forEach(r => { if (by.has(String(r.order_id))) by.get(String(r.order_id)).push({ by: r.tecnico || '', n: Number(r.equipos) || 0 }); });
+        else {   // respaldo si aún no se ejecutó el SQL 16: lee solo equipmentIds + executions de esas órdenes
+            const raw = await supabaseFetch('hvac_orders?select=oid:payload->>id,eq:payload->equipmentIds,ex:payload->executions&payload->>id=in.(' + planQ(chunk) + ')', 'GET', null, null, { quiet: true, noStore: true });
+            if (!Array.isArray(raw)) continue;
+            raw.forEach(r => {
+                const m = {}; [...new Set((r.eq || []).map(String))].forEach(e => { const x = r.ex && r.ex[e]; if (x && x.timestamp && !x.partial) { const k = x.executedBy || ''; m[k] = (m[k] || 0) + 1; } });
+                by.set(String(r.oid), Object.entries(m).map(([b, n]) => ({ by: b, n })));
+            });
+        }
+        chunk.forEach(id => planExecCache.set(id, { at: Date.now(), rows: by.get(id) || [] })); done = true;
+    }
+    return done;
+}
+let planLoadSeq = 0;
 function planCalLoad() {
     if (!planCal) return;
     const v = planCal.view, from = v.currentStart.toLocaleDateString('en-CA'), to = v.currentEnd.toLocaleDateString('en-CA');
     document.getElementById('plan-load-title').textContent = planCap(v.title);
-    const t = {};
-    planOrders().filter(o => { const d = planDay(o.date); return d >= from && d < to; }).forEach(o => {
-        const closed = planIsClosed(o), eqDone = planDoneEq(o);
-        (orderTechs(o).length ? orderTechs(o) : ['Sin técnico']).forEach(k => {
-            const r = t[k] = t[k] || { ord: 0, eq: 0, open: 0 };
-            r.ord++; r.eq += eqDone; if (!closed) r.open++;
+    const orders = planOrders().filter(o => { const d = planDay(o.date); return d >= from && d < to; });
+    const render = () => {
+        const t = {}, norm = x => String(x || '').trim().toLowerCase();
+        const get = k => t[k] = t[k] || { ord: 0, eq: 0, open: 0 };
+        let loaded = true, orphan = 0;
+        orders.forEach(o => {
+            const techs = orderTechs(o).length ? orderTechs(o) : ['Sin técnico'], closed = planIsClosed(o);
+            techs.forEach(k => { const r = get(k); r.ord++; if (!closed) r.open++; });
+            const c = planExecCache.get(String(o.id)); if (!c) { loaded = false; return; }
+            c.rows.forEach(r => {
+                if (r.by) { const k = techs.find(x => norm(x) === norm(r.by)) || r.by; get(k).eq += r.n; }
+                else if (techs.length === 1) get(techs[0]).eq += r.n;       // ejecución antigua sin autor y una sola persona asignada
+                else orphan += r.n;                                           // antigua, varios técnicos: no se puede saber quién fue
+            });
         });
-    });
-    const list = Object.entries(t).sort((a, b) => b[1].ord - a[1].ord);
-    const lg = document.getElementById('plan-legend'); if (lg) lg.innerHTML = list.map(([k]) => `<span class="pl-lg"><i style="background:${planColor(k)}"></i>${esc(k)}</span>`).join('');
-    const box = (n, l, c) => `<div class="pl-box"><div class="pl-n pl-n-${c}">${n}</div><div class="pl-l">${l}</div></div>`;
-    document.getElementById('plan-load').innerHTML = list.length ? list.map(([k, r]) =>
-        `<div class="pl-card"><div class="pl-name"><span class="inline-block w-2.5 h-2.5 rounded-full" style="background:${planColor(k)}"></span>${esc(k)}</div>
-        <div class="grid grid-cols-3 gap-2">${box(r.ord, 'Rutinas asignadas', 'main')}${box(r.eq, 'Equipos finalizados', 'ok')}${box(r.open, 'Pendientes por cerrar', r.open ? 'warn' : 'mute')}</div></div>`).join('')
-        : '<div class="text-xs text-slate-400">Sin mantenimientos programados en este periodo.</div>';
+        const list = Object.entries(t).sort((a, b) => b[1].ord - a[1].ord || b[1].eq - a[1].eq);
+        const lg = document.getElementById('plan-legend'); if (lg) lg.innerHTML = list.map(([k]) => `<span class="pl-lg"><i style="background:${planColor(k)}"></i>${esc(k)}</span>`).join('');
+        const box = (n, l, c) => `<div class="pl-box"><div class="pl-n pl-n-${c}">${n}</div><div class="pl-l">${l}</div></div>`;
+        document.getElementById('plan-load').innerHTML = (list.length ? list.map(([k, r]) =>
+            `<div class="pl-card"><div class="pl-name"><span class="inline-block w-2.5 h-2.5 rounded-full" style="background:${planColor(k)}"></span>${esc(k)}</div>
+            <div class="grid grid-cols-3 gap-2">${box(r.ord, 'Rutinas asignadas', 'main')}${box(loaded ? r.eq : '…', 'Equipos finalizados por él', 'ok')}${box(r.open, 'Pendientes por cerrar', r.open ? 'warn' : 'mute')}</div></div>`).join('')
+            : '<div class="text-xs text-slate-400">Sin mantenimientos programados en este periodo.</div>')
+            + (loaded && orphan ? `<div class="text-[11px] text-slate-500">${orphan} equipo(s) de rutinas anteriores con varios técnicos no tienen técnico registrado y no se atribuyen a nadie.</div>` : '');
+    };
+    render();
+    const seq = ++planLoadSeq;
+    planFetchExec(orders.map(o => String(o.id))).then(ch => { if (ch && seq === planLoadSeq) render(); }).catch(() => {});
 }
 function planCalRefresh() { if (planCal) { planCal.refetchEvents(); planCalLoad(); } }
 async function planCalInit() {
