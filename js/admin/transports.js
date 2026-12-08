@@ -365,7 +365,7 @@
             kpi('Ya registrados', d.existing) +
             kpi('Fuera de rango', d.out_of_range) +
             kpi('Sin tarifa', d.no_rate) + '</div>';
-        if (d.out_of_range) h += '<label class="oc-hint" style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" ' + (gpsIncludeOor ? 'checked ' : '') + 'onchange="trToggleOor(this.checked)" style="margin-top:3px"><span><b>Incluir también los traslados fuera de rango</b> (' + nf(d.out_of_range) + '). Entran como Pendientes con una nota de distancia para que los revises antes de aprobar.</span></label>';
+        if (d.out_of_range) h += '<label class="oc-hint" style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" ' + (gpsIncludeOor ? 'checked ' : '') + 'onchange="trToggleOor(this.checked)" style="margin-top:3px"><span><b>Incluir también los traslados fuera de rango</b> (' + nf(d.out_of_range) + '). Entran como Pendientes, igual que los demás, para que los revises antes de aprobar.</span></label>';
         if (items.length) {
             h += '<div class="tr-preview-list">' + items.map(x => {
                 const missingRate = x.status === 'sin_tarifa', outOfRange = x.status === 'fuera_rango', newOor = x.status === 'nuevo_fuera_rango';
