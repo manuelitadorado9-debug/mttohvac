@@ -1,7 +1,7 @@
 {
-  "version": "2026.12.06.1",
-  "minimumVersion": "2026.12.06.1",
+  "version": "2026.12.08.1",
+  "minimumVersion": "2026.12.08.1",
   "force": true,
   "build": "2026.12.06.1",
-  "message": "Versión 2026.12.06.1: sincronización de rutinas con varios técnicos corregida; una rutina cerrada y firmada ya no vuelve a pendiente."
+  "message": "Versión 2026.12.08.1: el avance de una rutina completada pendiente de firma ya no vuelve a 0% en la vista del técnico."
 }
