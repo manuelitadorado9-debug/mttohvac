@@ -3775,8 +3775,8 @@ async function authPedirNuevaClave() {
         getEquipmentExecutionStatus = function(eq, eqId, exec) {
             if (!exec || !exec.timestamp) return 'pending';
             const evidenceRequired = exec.evidenceRequired === true || Number(exec.evidenceRequirementVersion) >= 1;
-            const hasEvidence = Number(exec.photosCount) > 0 || ['photos', 'fotosAntes', 'fotosDespues', 'fotosAdicionales']
-                .some(k => Array.isArray(exec[k]) && exec[k].some(Boolean));
+            // Misma regla que el administrador: una ejecución liviana (sin fotos en el listado) NO prueba falta de evidencia.
+            const hasEvidence = techExecHasEvidencePhoto(exec);
             if (evidenceRequired && !hasEvidence) return 'progress';
             const activeOrd = (!exec.tipoRutina && currentExecOrderId) ? workOrders.find(o => String(o.id) === String(currentExecOrderId)) : null;
             const rType = String(exec.tipoRutina || (activeOrd ? techOrderRoutineType(activeOrd) : '') || 'PREVENTIVO').trim().toUpperCase();
