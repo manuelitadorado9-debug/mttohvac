@@ -5,7 +5,7 @@
 -- Cambios (la regla salida → entrada en otra sede NO cambia):
 --   * La previsualización ahora LISTA los pares fuera de rango (antes solo los contaba).
 --   * Parámetro opcional p_include_out_of_range (por defecto false = comportamiento anterior).
---     Si es true, esos pares se importan como 'Pendiente' con una nota de distancia,
+--     Si es true, esos pares se importan como 'Pendiente', igual que los demás,
 --     para que el administrador los revise antes de aprobar.
 -- Ejecutar en Supabase SQL Editor después de la migración 12.
 -- =====================================================================
@@ -108,7 +108,7 @@ create or replace function ops_transfers_detect(
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   r record; rt record; v_key text; v_ins int;
-  n_pairs int := 0; n_new int := 0; n_dup int := 0; n_norate int := 0; n_range int := 0; v_oor boolean; v_note text;
+  n_pairs int := 0; n_new int := 0; n_dup int := 0; n_norate int := 0; n_range int := 0; v_oor boolean;
 begin
   perform ops_assert_admin(p_admin_id, p_hash);
   if p_from is null or p_to is null or p_to < p_from then raise exception 'Rango de fechas no válido'; end if;
@@ -122,10 +122,6 @@ begin
       n_range := n_range + 1;
       if not p_include_out_of_range then continue; end if;
     end if;
-    v_note := case when v_oor then ' [MARCACIÓN FUERA DE RANGO: salida a ' || coalesce(r.from_distance_m::text, '?') || ' m de ' ||
-      coalesce(r.from_radius_m::text, '?') || ' m permitidos; entrada a ' || coalesce(r.to_distance_m::text, '?') || ' m de ' ||
-      coalesce(r.to_radius_m::text, '?') || ' m permitidos. Revisar antes de aprobar]' else '' end;
-
     v_key := 'gps:' || r.mark_from || ':' || r.mark_to;
     if exists (
       select 1 from hvac_transfers t
@@ -150,7 +146,7 @@ begin
       'gps', r.employee_id, coalesce(r.employee_name, '(sin nombre)'), r.employee_role,
       r.work_date, r.transfer_time,
       'Traslado automático por GPS (salida ' || to_char(r.departure_time at time zone 'America/Bogota', 'HH24:MI') ||
-      ' → entrada ' || to_char(r.transfer_time at time zone 'America/Bogota', 'HH24:MI') || ')' || v_note,
+      ' → entrada ' || to_char(r.transfer_time at time zone 'America/Bogota', 'HH24:MI') || ')',
       r.from_client_id, r.from_client_name, r.to_client_id, r.to_client_name,
       rt.amount, rt.source, rt.rate_id, 'Pendiente', v_key, r.mark_from, r.mark_to, p_admin_id
     ) on conflict (dedupe_key) where dedupe_key is not null do nothing;
