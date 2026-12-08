@@ -111,9 +111,9 @@
             '<td>' + dmy(x.work_date) + '<span class="tr-sub">' + (x.source === 'gps' ? 'GPS' : 'Manual') + '</span></td>' +
             '<td><b>' + esc(x.employee_name) + '</b>' + (x.employee_role ? '<span class="tr-sub">' + esc(x.employee_role) + '</span>' : '') + '</td>' +
             '<td>' + esc(x.from_client_name || '—') + ' → ' + esc(x.to_client_name || '—') + '</td>' +
-            '<td>' + esc(cleanReason(x.reason)) + (x.reject_reason ? '<span class="tr-sub">Rechazo: ' + esc(cleanReason(x.reject_reason)) + '</span>' : '') + '</td>' +
+            '<td>' + esc(cleanReason(x.reason)) + '</td>' +
             '<td class="num">' + money(x.amount) + (x.rate_source ? '<span class="tr-sub" style="font-weight:600">' + esc(src[x.rate_source] || '') + '</span>' : '') + '</td>' +
-            '<td><span class="tr-st ' + (cls[x.status] || 'a') + '">' + esc(x.status || 'Aprobado') + '</span>' + (effectiveCutId ? '<span class="tr-sub"><i class="fa-solid fa-lock"></i> En corte</span>' : '') + '</td>' +
+            '<td><span class="tr-st ' + (cls[x.status] || 'a') + '">' + esc(x.status || 'Aprobado') + '</span>' + (x.status === 'Rechazado' && x.reject_reason ? '<span class="tr-sub tr-rej" title="' + esc(cleanReason(x.reject_reason)) + '">' + esc(cleanReason(x.reject_reason)) + '</span>' : '') + (effectiveCutId ? '<span class="tr-sub"><i class="fa-solid fa-lock"></i> En corte</span>' : '') + '</td>' +
             '<td>' + (!effectiveCutId && x.status === 'Pendiente'
                 ? '<div class="tr-act"><button type="button" class="ok" onclick="trDecide(\'' + esc(x.id) + '\',\'Aprobado\')">Aprobar</button><button type="button" class="no" onclick="trDecide(\'' + esc(x.id) + '\',\'Rechazado\')">Rechazar</button></div>'
                 : '') + '</td></tr>';
