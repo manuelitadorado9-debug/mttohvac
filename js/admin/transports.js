@@ -330,6 +330,8 @@
     };
 
     /* 2B · Detección GPS en dos pasos: previsualizar solo pares nuevos y luego importar. */
+    let gpsIncludeOor = false;
+    window.trToggleOor = function (on) { gpsIncludeOor = !!on; window.trDetect(); };
     window.trDetect = async function () {
         if (busy) return;
         if (!isAdmin()) return showToast('Solo el administrador puede detectar traslados.', 'error');
@@ -340,7 +342,7 @@
         q('tr-preview-body').innerHTML = '<div class="oc-empty">Revisando secuencia GPS y comparando con los transportes ya registrados…</div>';
         q('tr-preview-modal').classList.remove('hidden');
         try {
-            const r = await rpc('ops_transfers_preview', Object.assign(auth(), { p_from: f, p_to: t, p_max_gap_min: 1439 }));
+            const r = await rpc('ops_transfers_preview', Object.assign(auth(), { p_from: f, p_to: t, p_max_gap_min: 1439, p_include_out_of_range: gpsIncludeOor }));
             if (!r.ok) {
                 gpsPreview = null;
                 q('tr-preview-body').innerHTML = '<div class="oc-err">' + esc(r.msg || 'No se pudo revisar la asistencia.') + '</div>';
@@ -363,20 +365,22 @@
             kpi('Ya registrados', d.existing) +
             kpi('Fuera de rango', d.out_of_range) +
             kpi('Sin tarifa', d.no_rate) + '</div>';
+        if (d.out_of_range) h += '<label class="oc-hint" style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" ' + (gpsIncludeOor ? 'checked ' : '') + 'onchange="trToggleOor(this.checked)" style="margin-top:3px"><span><b>Incluir también los traslados fuera de rango</b> (' + nf(d.out_of_range) + '). Entran como Pendientes con una nota de distancia para que los revises antes de aprobar.</span></label>';
         if (items.length) {
             h += '<div class="tr-preview-list">' + items.map(x => {
-                const missingRate = x.status === 'sin_tarifa';
+                const missingRate = x.status === 'sin_tarifa', outOfRange = x.status === 'fuera_rango', newOor = x.status === 'nuevo_fuera_rango';
                 const timing = esc(x.from_time || '—') + ' salida → ' + esc(x.to_time || '—') + ' entrada';
+                const dm = (d, r) => d == null ? '—' : nf(d) + ' m' + (r != null ? ' (máx. ' + nf(r) + ' m)' : '');
                 const dist = x.from_distance_m != null || x.to_distance_m != null
-                    ? '<span class="tr-sub">GPS: ' + (x.from_distance_m == null ? '—' : nf(x.from_distance_m) + ' m') + ' / ' + (x.to_distance_m == null ? '—' : nf(x.to_distance_m) + ' m') + '</span>' : '';
+                    ? '<span class="tr-sub">Distancia a la sede · salida: ' + dm(x.from_distance_m, x.from_radius_m) + ' · entrada: ' + dm(x.to_distance_m, x.to_radius_m) + '</span>' : '';
                 return '<div class="oc-row"><div class="l"><b>' + esc(x.employee_name || 'Técnico') + ' · ' + dmy(x.date) + '</b>' +
                     '<span>' + esc(x.from || '—') + ' → ' + esc(x.to || '—') + '</span><span>' + timing + ' · ' + nf(x.gap_minutes) + ' min' + '</span>' + dist +
-                    '</div><div class="tr-preview-item-right">' + (missingRate ? '<span class="oc-badge off">Sin tarifa</span>' : '<b>' + money(x.amount) + '</b><span class="oc-badge ok">Nuevo</span>') + '</div></div>';
+                    '</div><div class="tr-preview-item-right">' + (outOfRange ? '<span class="oc-badge off">Fuera de rango</span>' : missingRate ? '<span class="oc-badge off">Sin tarifa</span>' : '<b>' + money(x.amount) + '</b><span class="oc-badge ok">' + (newOor ? 'Nuevo · fuera de rango' : 'Nuevo') + '</span>') + '</div></div>';
             }).join('') + '</div>';
         } else {
             h += '<div class="oc-empty">No hay pares nuevos para importar con estos filtros.</div>';
         }
-        if (d.out_of_range) h += '<div class="oc-hint">Las parejas fuera del radio se omitieron. La distancia se volvió a calcular con las coordenadas y el radio actuales de cada cliente.</div>';
+        if (d.out_of_range) h += '<div class="oc-hint">Fuera de rango = la marcación se hizo más lejos de la sede del cliente que el radio permitido (150 m por defecto, o el radio configurado del cliente). ' + (gpsIncludeOor ? 'Se incluirán en la importación.' : 'No se importan salvo que marques la casilla.') + ' La distancia se calcula con las coordenadas y el radio actuales de cada cliente.</div>';
         if (d.no_rate) h += '<div class="oc-hint">Los pares sin tarifa aparecen para revisión, pero no se importarán hasta configurar una tarifa vigente.</div>';
         if (d.truncated) h += '<div class="oc-hint">La vista muestra los primeros 300 pares nuevos o sin tarifa. La importación volverá a comprobar todos los pares válidos del rango.</div>';
         h += '<div class="tr-preview-actions"><button type="button" class="mx-btn mx-btn-sec" onclick="trPreviewClose()">Cerrar</button>' +
@@ -387,6 +391,7 @@
     window.trPreviewClose = function () {
         q('tr-preview-modal').classList.add('hidden');
         gpsPreview = null;
+        gpsIncludeOor = false;
     };
 
     window.trImportGps = async function () {
@@ -398,7 +403,7 @@
         const btn = q('tr-preview-import'); if (btn) btn.disabled = true;
         try {
             const r = await rpc('ops_transfers_detect', Object.assign(auth(), {
-                p_from: rg.from, p_to: rg.to, p_max_gap_min: 1439
+                p_from: rg.from, p_to: rg.to, p_max_gap_min: 1439, p_include_out_of_range: gpsIncludeOor
             }));
             if (!r.ok) return showToast(r.msg || 'No se pudieron importar los traslados.', 'error');
             const d = r.data || {};
@@ -409,6 +414,7 @@
             q('tr-to').value = rg.to || q('tr-to').value;
             q('tr-preview-modal').classList.add('hidden');
             gpsPreview = null;
+            gpsIncludeOor = false;
             await trLoad();
         } finally { busy = false; if (btn) btn.disabled = false; }
     };
