@@ -39,61 +39,51 @@
         return window.matchMedia('(min-width: 1024px)').matches;
     }
 
+    function hasFinePointer() {
+        return window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches;
+    }
+
     function getDrawer() {
         return document.getElementById('sidebar-drawer');
+    }
+
+    let hoverOpenTimer = null;
+    let hoverCloseTimer = null;
+    /* Evita que la barra se vuelva a abrir inmediatamente después de elegir una opción mientras el cursor sigue encima */
+    let suppressHoverUntilLeave = false;
+
+    function clearHoverTimers() {
+        if (hoverOpenTimer) { clearTimeout(hoverOpenTimer); hoverOpenTimer = null; }
+        if (hoverCloseTimer) { clearTimeout(hoverCloseTimer); hoverCloseTimer = null; }
     }
 
     function expandSidebar() {
         const d = getDrawer();
         if (!d || !isDesktop()) return;
+        clearHoverTimers();
         d.classList.add('corp-expanded');
-        hideTooltip();
     }
 
-    function collapseSidebar() {
+    function collapseSidebar(lockUntilLeave) {
         const d = getDrawer();
         if (!d) return;
-        d.classList.remove('corp-expanded');
-        hideTooltip();
-    }
-
-    /* Tooltip flotante minimalista cuando la barra está cerrada */
-    let tipEl = null;
-    function ensureTooltip() {
-        if (!tipEl) {
-            tipEl = document.createElement('div');
-            tipEl.id = 'corp-rail-tooltip';
-            tipEl.setAttribute('role', 'tooltip');
-            document.body.appendChild(tipEl);
+        clearHoverTimers();
+        if (lockUntilLeave && hasFinePointer()) {
+            suppressHoverUntilLeave = true;
         }
-        return tipEl;
+        d.classList.remove('corp-expanded');
     }
 
-    function showTooltip(target, text) {
-        const d = getDrawer();
-        if (!isDesktop() || !d || d.classList.contains('corp-expanded') || !text) return;
-        const t = ensureTooltip();
-        t.textContent = text;
-        const r = target.getBoundingClientRect();
-        t.style.top = Math.round(r.top + r.height / 2 - 15) + 'px';
-        t.classList.add('is-visible');
-    }
-
-    function hideTooltip() {
-        if (tipEl) tipEl.classList.remove('is-visible');
-    }
-
-    function bindTooltip(el, getLabel) {
-        if (!el || el.dataset.corpTipBound) return;
-        el.dataset.corpTipBound = '1';
-        el.addEventListener('mouseenter', function () {
-            showTooltip(el, typeof getLabel === 'function' ? getLabel() : getLabel);
-        });
-        el.addEventListener('mouseleave', hideTooltip);
-        el.addEventListener('focus', function () {
-            showTooltip(el, typeof getLabel === 'function' ? getLabel() : getLabel);
-        });
-        el.addEventListener('blur', hideTooltip);
+    /* Seguimiento de coordenadas del cursor para efecto spotlight (solo escritorio con mouse) */
+    function bindItemSpotlight(el) {
+        if (!el || el.dataset.corpSpotBound) return;
+        el.dataset.corpSpotBound = '1';
+        el.addEventListener('mousemove', function (e) {
+            if (!hasFinePointer()) return;
+            const r = el.getBoundingClientRect();
+            el.style.setProperty('--item-mx', Math.round(e.clientX - r.left) + 'px');
+            el.style.setProperty('--item-my', Math.round(e.clientY - r.top) + 'px');
+        }, { passive: true });
     }
 
     /* Reemplaza los iconos de #sidebar-nav-list por SVGs corporativos uniformes */
@@ -110,9 +100,7 @@
                 wrap.innerHTML = svgHtml(tab);
                 fa.replaceWith(wrap);
             }
-            const labelSpan = a.querySelector('span:not(.corp-ico-wrap):not(#nav-tools-badge)');
-            const labelText = labelSpan ? labelSpan.textContent.trim() : tab;
-            bindTooltip(a, labelText);
+            bindItemSpotlight(a);
         });
 
         nav.querySelectorAll('.nav-group-btn').forEach(function (btn) {
@@ -121,9 +109,7 @@
             if (icoBox && ICONS[ctrl] && !icoBox.querySelector('.corp-svg')) {
                 icoBox.innerHTML = svgHtml(ctrl);
             }
-            const lbl = btn.querySelector('.ng-label');
-            const labelText = lbl ? lbl.textContent.trim() : 'Menú';
-            bindTooltip(btn, labelText);
+            bindItemSpotlight(btn);
         });
     }
 
@@ -139,10 +125,13 @@
             logo.innerHTML = svgHtml('brand');
             logo.addEventListener('click', function () {
                 if (!isDesktop()) return;
-                if (drawer.classList.contains('corp-expanded')) collapseSidebar();
-                else expandSidebar();
+                if (drawer.classList.contains('corp-expanded')) {
+                    collapseSidebar(true);
+                } else {
+                    suppressHoverUntilLeave = false;
+                    expandSidebar();
+                }
             });
-            bindTooltip(logo, 'Expandir menú');
         }
 
         if (brand && !document.getElementById('corp-rail-toggle')) {
@@ -154,16 +143,9 @@
             btn.innerHTML = svgHtml('collapse');
             btn.addEventListener('click', function (e) {
                 e.stopPropagation();
-                collapseSidebar();
+                collapseSidebar(true);
             });
             brand.appendChild(btn);
-        }
-
-        const syncBadge = document.getElementById('sidebar-sync-badge');
-        if (syncBadge) {
-            bindTooltip(syncBadge, function () {
-                return syncBadge.textContent.trim() || 'Estado de sincronización';
-            });
         }
 
         const settingsBtn = document.getElementById('sidebar-settings-btn');
@@ -171,25 +153,53 @@
             settingsBtn.dataset.corpReady = '1';
             settingsBtn.innerHTML = svgHtml('settings');
             settingsBtn.addEventListener('click', function () {
-                collapseSidebar();
+                collapseSidebar(true);
             });
-            bindTooltip(settingsBtn, 'Configuración');
         }
 
         const logoutBtn = drawer.querySelector('.rail-foot button[onclick*="logoutSession"]');
         if (logoutBtn && !logoutBtn.dataset.corpReady) {
             logoutBtn.dataset.corpReady = '1';
             logoutBtn.innerHTML = svgHtml('logout') + ' <span>Salir</span>';
-            bindTooltip(logoutBtn, 'Cerrar sesión');
         }
     }
 
-    /* Control de apertura de grupos y cierre automático al seleccionar una entrada */
+    /* Control de hover automático en escritorio, grupos y cierre al seleccionar */
     function bindInteractions() {
         const drawer = getDrawer();
         const nav = document.getElementById('sidebar-nav-list');
         if (!drawer || !nav) return;
 
+        /* Apertura automática al pasar el cursor (solo en versión web con mouse) */
+        drawer.addEventListener('mouseenter', function () {
+            if (!hasFinePointer()) return;
+            if (hoverCloseTimer) { clearTimeout(hoverCloseTimer); hoverCloseTimer = null; }
+            if (suppressHoverUntilLeave || drawer.classList.contains('corp-expanded')) return;
+            hoverOpenTimer = setTimeout(function () {
+                expandSidebar();
+            }, 70);
+        });
+
+        /* Seguimiento global del cursor en la barra para la iluminación suave y desbloqueo post-clic */
+        drawer.addEventListener('mousemove', function (e) {
+            if (!hasFinePointer()) return;
+            const r = drawer.getBoundingClientRect();
+            drawer.style.setProperty('--corp-mx', Math.round(e.clientX - r.left) + 'px');
+            drawer.style.setProperty('--corp-my', Math.round(e.clientY - r.top) + 'px');
+        }, { passive: true });
+
+        /* Cierre automático al retirar el cursor de la barra */
+        drawer.addEventListener('mouseleave', function () {
+            suppressHoverUntilLeave = false;
+            if (!hasFinePointer()) return;
+            if (hoverOpenTimer) { clearTimeout(hoverOpenTimer); hoverOpenTimer = null; }
+            if (!drawer.classList.contains('corp-expanded')) return;
+            hoverCloseTimer = setTimeout(function () {
+                collapseSidebar(false);
+            }, 180);
+        });
+
+        /* Clics en grupos y módulos */
         nav.addEventListener('click', function (e) {
             const groupBtn = e.target.closest('.nav-group-btn');
             if (groupBtn) {
@@ -197,6 +207,7 @@
                 if (isDesktop() && !drawer.classList.contains('corp-expanded')) {
                     e.preventDefault();
                     e.stopPropagation();
+                    suppressHoverUntilLeave = false;
                     expandSidebar();
                     nav.querySelectorAll('.nav-group').forEach(function (g) {
                         const open = g === group;
@@ -221,26 +232,31 @@
             }
 
             const link = e.target.closest('a[data-tab]');
-            if (link) {
-                collapseSidebar();
+            if (link && isDesktop()) {
+                collapseSidebar(true);
             }
         }, true);
 
+        /* Cerrar al hacer clic fuera en pantallas táctiles grandes (tablets horizontales >= 1024px) */
         document.addEventListener('click', function (e) {
             if (!isDesktop() || !drawer.classList.contains('corp-expanded')) return;
             if (!drawer.contains(e.target)) {
-                collapseSidebar();
+                collapseSidebar(false);
             }
         });
 
+        /* Cerrar con tecla Escape */
         document.addEventListener('keydown', function (e) {
             if (e.key === 'Escape' && drawer.classList.contains('corp-expanded')) {
-                collapseSidebar();
+                collapseSidebar(true);
             }
         });
 
         window.addEventListener('resize', function () {
-            if (!isDesktop()) collapseSidebar();
+            if (!isDesktop()) {
+                suppressHoverUntilLeave = false;
+                collapseSidebar(false);
+            }
         });
     }
 
