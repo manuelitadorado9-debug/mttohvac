@@ -1,0 +1,1684 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Financiero & Operativo - Mantenimiento (16:9)</title>
+  <!-- Tailwind CSS CDN para diseño responsivo y utilidades de tema -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN para gráficos interactivos y plugins personalizados -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Configuración y cliente ligero Supabase compartido del proyecto -->
+  <script src="common.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            exec: {
+              bg: '#0b111a',
+              card: '#131c29',
+              border: '#1e2d40',
+              input: '#0f1722'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+    .card-hover {
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .card-hover:hover {
+      transform: translateY(-1px);
+    }
+    /* Scrollbar estilizado para modo claro y oscuro */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    .dark ::-webkit-scrollbar-thumb { background: #26364d; }
+    .dark ::-webkit-scrollbar-track { background: #0b111a; }
+
+    /* Estilos limpios para impresión / Exportar Vista en formato 16:9 horizontal */
+    @media print {
+      @page {
+        size: landscape;
+        margin: 8mm;
+      }
+      body {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+        height: auto !important;
+        overflow: visible !important;
+      }
+      header button, #resetFilters {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 dark:bg-exec-bg dark:text-slate-100 min-h-screen lg:h-screen lg:overflow-hidden flex flex-col antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- =========================================================
+       BARRA SUPERIOR UNIFICADA (HEADER + FILTROS EN UNA LÍNEA)
+       ========================================================= -->
+  <header class="shrink-0 z-30 bg-white/90 dark:bg-exec-bg/95 backdrop-blur-md border-b border-slate-200 dark:border-exec-border">
+    <div class="w-full max-w-[1920px] mx-auto px-3 lg:px-4 py-2 lg:py-0 lg:h-[52px] flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5">
+
+      <!-- Izquierda: Identidad ejecutiva -->
+      <div class="flex items-center gap-2.5 min-w-0 shrink-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-white font-bold shadow-md shadow-cyan-500/20 shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-sm font-extrabold tracking-wide leading-tight text-slate-900 dark:text-white">
+            Control Financiero &amp; Operativo
+          </h1>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-tight truncate">
+            Informe Gerencial • Mantenimiento
+          </p>
+        </div>
+      </div>
+
+      <!-- Centro: 3 Selectores de filtro integrados + Botón Restablecer -->
+      <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 order-3 lg:order-2 w-full lg:w-auto lg:flex-1 justify-start lg:justify-center">
+        <!-- Año Fiscal -->
+        <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-exec-input border border-slate-200 dark:border-exec-border rounded-lg px-2 py-1">
+          <label for="filterYear" class="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold whitespace-nowrap">Año:</label>
+          <select id="filterYear" class="text-xs font-medium bg-transparent text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer pr-1">
+            <option value="2026" class="dark:bg-exec-card">2026 (Actual)</option>
+          </select>
+        </div>
+
+        <!-- Periodo / Mes -->
+        <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-exec-input border border-slate-200 dark:border-exec-border rounded-lg px-2 py-1">
+          <label for="filterMonth" class="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold whitespace-nowrap">Mes:</label>
+          <select id="filterMonth" class="text-xs font-medium bg-transparent text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer pr-1">
+            <option value="ALL" class="dark:bg-exec-card">Todo el Año</option>
+            <option value="0" class="dark:bg-exec-card">Enero</option>
+            <option value="1" class="dark:bg-exec-card">Febrero</option>
+            <option value="2" class="dark:bg-exec-card">Marzo</option>
+            <option value="3" class="dark:bg-exec-card">Abril</option>
+            <option value="4" class="dark:bg-exec-card">Mayo</option>
+            <option value="5" class="dark:bg-exec-card">Junio</option>
+            <option value="6" class="dark:bg-exec-card">Julio</option>
+            <option value="7" class="dark:bg-exec-card">Agosto</option>
+            <option value="8" class="dark:bg-exec-card">Septiembre</option>
+            <option value="9" class="dark:bg-exec-card">Octubre</option>
+            <option value="10" class="dark:bg-exec-card">Noviembre</option>
+            <option value="11" class="dark:bg-exec-card">Diciembre</option>
+          </select>
+        </div>
+
+        <!-- Centro de Costo / Cliente -->
+        <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-exec-input border border-slate-200 dark:border-exec-border rounded-lg px-2 py-1">
+          <label for="filterClient" class="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold whitespace-nowrap">Cliente:</label>
+          <select id="filterClient" class="text-xs font-medium bg-transparent text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer pr-1 max-w-[165px]">
+            <option value="ALL" class="dark:bg-exec-card">Todos (Consolidado)</option>
+          </select>
+        </div>
+
+        <!-- Botón Restablecer -->
+        <button id="resetFilters" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800/80 dark:hover:bg-slate-700 dark:text-slate-200 border border-slate-200 dark:border-exec-border transition whitespace-nowrap">
+          Restablecer
+        </button>
+      </div>
+
+      <!-- Derecha: Estado sincronizado, Tema y Exportar -->
+      <div class="flex items-center gap-2 shrink-0 order-2 lg:order-3">
+        <button id="syncBadgeBtn" type="button" title="Clic para sincronizar datos en tiempo real desde Supabase" class="hidden xl:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 cursor-pointer transition">
+          <span id="syncDot" class="w-1.5 h-1.5 rounded-full bg-amber-400 mr-1.5 animate-ping"></span>
+          <span id="syncText">Sincronizando…</span>
+        </button>
+
+        <!-- Botón de cambio de tema (Oscuro / Claro) -->
+        <button id="themeToggle" type="button" class="p-1.5 rounded-lg border border-slate-200 dark:border-exec-border bg-white dark:bg-exec-card hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="Cambiar entre modo oscuro y claro">
+          <svg id="sunIcon" class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path>
+          </svg>
+          <svg id="moonIcon" class="w-4 h-4 block dark:hidden text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+          </svg>
+        </button>
+
+        <!-- Botón Exportar -->
+        <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-900 text-white dark:bg-cyan-500/15 dark:text-cyan-300 dark:border dark:border-cyan-500/30 hover:opacity-90 dark:hover:bg-cyan-500/25 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+          </svg>
+          <span class="hidden sm:inline">Exportar</span>
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- =========================================================
+       LIENZO PRINCIPAL 16:9 (SINGLE-SCREEN EN LG+)
+       ========================================================= -->
+  <main class="flex-1 min-h-0 w-full max-w-[1920px] mx-auto px-3 lg:px-4 py-2.5 lg:py-3 flex flex-col gap-2.5 lg:gap-3">
+
+    <!-- =========================================================
+         FILA 1: TIRA COMPACTA DE 6 KPIs PRINCIPALES
+         ========================================================= -->
+    <section class="shrink-0 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+
+      <!-- KPI 1: Meta Proyectada -->
+      <div class="bg-white dark:bg-exec-card px-3 py-2.5 rounded-xl border border-slate-200 dark:border-exec-border border-t-2 border-t-amber-400/90 dark:border-t-amber-400/80 shadow-sm card-hover flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1.5">
+          <span class="text-[11px] font-medium text-slate-500 dark:text-slate-300 truncate">Meta Proyectada</span>
+          <span class="p-1 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path>
+            </svg>
+          </span>
+        </div>
+        <div id="kpiProyectado" class="text-base xl:text-lg font-bold mt-1 tracking-tight text-slate-900 dark:text-white whitespace-nowrap">$0</div>
+        <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Presupuesto base estimado</div>
+      </div>
+
+      <!-- KPI 2: Total Facturado -->
+      <div class="bg-white dark:bg-exec-card px-3 py-2.5 rounded-xl border border-slate-200 dark:border-exec-border border-t-2 border-t-[#22d3ee] shadow-sm card-hover flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1.5">
+          <span class="text-[11px] font-medium text-slate-500 dark:text-slate-300 truncate">Total Facturado</span>
+          <span class="p-1 rounded-md bg-cyan-500/15 text-cyan-600 dark:text-[#22d3ee] shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            </svg>
+          </span>
+        </div>
+        <div id="kpiFacturado" class="text-base xl:text-lg font-bold mt-1 tracking-tight text-cyan-600 dark:text-[#22d3ee] whitespace-nowrap">$0</div>
+        <div class="flex items-center gap-1 mt-0.5 flex-wrap">
+          <span id="kpiCumplimientoBadge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 leading-none">0%</span>
+          <span class="text-[10px] text-slate-500 dark:text-slate-400 truncate">de cumplimiento</span>
+        </div>
+      </div>
+
+      <!-- KPI 3: Diferencia vs Meta -->
+      <div class="bg-white dark:bg-exec-card px-3 py-2.5 rounded-xl border border-slate-200 dark:border-exec-border border-t-2 border-t-[#f97316] shadow-sm card-hover flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1.5">
+          <span class="text-[11px] font-medium text-slate-500 dark:text-slate-300 truncate">Diferencia vs Meta</span>
+          <span class="p-1 rounded-md bg-orange-500/15 text-orange-600 dark:text-[#fb923c] shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
+            </svg>
+          </span>
+        </div>
+        <div id="kpiDiferencia" class="text-base xl:text-lg font-bold mt-1 tracking-tight whitespace-nowrap">$0</div>
+        <div id="kpiDiferenciaLabel" class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Variación presupuestal</div>
+      </div>
+
+      <!-- KPI 4: Gastos Operativos -->
+      <div class="bg-white dark:bg-exec-card px-3 py-2.5 rounded-xl border border-slate-200 dark:border-exec-border border-t-2 border-t-[#ec4899] shadow-sm card-hover flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1.5">
+          <span class="text-[11px] font-medium text-slate-500 dark:text-slate-300 truncate">Gastos Operativos</span>
+          <span class="p-1 rounded-md bg-pink-500/15 text-pink-600 dark:text-pink-400 shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            </svg>
+          </span>
+        </div>
+        <div id="kpiGastos" class="text-base xl:text-lg font-bold mt-1 tracking-tight text-pink-600 dark:text-[#f472b6] whitespace-nowrap">$0</div>
+        <div class="flex items-center gap-1 mt-0.5 flex-wrap">
+          <span id="kpiGastoRatio" class="text-[10px] font-semibold text-slate-700 dark:text-slate-200">0%</span>
+          <span class="text-[10px] text-slate-500 dark:text-slate-400 truncate">sobre lo facturado</span>
+        </div>
+      </div>
+
+      <!-- KPI 5: Facturado - Nómina -->
+      <div class="bg-white dark:bg-exec-card px-3 py-2.5 rounded-xl border border-slate-200 dark:border-exec-border border-t-2 border-t-[#6366f1] shadow-sm card-hover flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1.5">
+          <span class="text-[11px] font-medium text-slate-500 dark:text-slate-300 truncate">Facturado - Nómina</span>
+          <span class="p-1 rounded-md bg-indigo-500/15 text-indigo-600 dark:text-[#818cf8] shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"></path>
+            </svg>
+          </span>
+        </div>
+        <div id="kpiFactMenosNomina" class="text-base xl:text-lg font-bold mt-1 tracking-tight text-indigo-600 dark:text-[#818cf8] whitespace-nowrap">$0</div>
+        <div class="flex items-center justify-between gap-1 mt-0.5">
+          <div class="flex items-center gap-1 min-w-0">
+            <span id="kpiFactMenosNominaPct" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 leading-none shrink-0">0%</span>
+            <span id="kpiNominaDescontada" class="text-[10px] text-slate-400 dark:text-slate-400 truncate">Nómina: $0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 6: Utilidad Neta Real (Destacada) -->
+      <div class="bg-gradient-to-br from-emerald-600 to-teal-700 dark:from-[#0d2b26] dark:to-[#11202c] px-3 py-2.5 rounded-xl border border-emerald-500/40 border-t-2 border-t-[#34d399] shadow-md shadow-emerald-950/20 card-hover flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1.5">
+          <span class="text-[11px] font-medium text-emerald-50 dark:text-emerald-100 truncate">Utilidad Neta Real</span>
+          <span class="p-1 rounded-md bg-white/15 dark:bg-emerald-500/20 text-white dark:text-[#34d399] shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            </svg>
+          </span>
+        </div>
+        <div id="kpiUtilidad" class="text-base xl:text-lg font-bold mt-1 tracking-tight text-white dark:text-[#34d399] whitespace-nowrap">$0</div>
+        <div class="flex items-center gap-1 mt-0.5">
+          <span id="kpiMargenBadge" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/20 dark:bg-emerald-500/20 text-white dark:text-emerald-300 border border-white/10 dark:border-emerald-500/30 leading-none">Margen Neto: 0%</span>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- =========================================================
+         ÁREA PRINCIPAL BENTO 16:9
+         ========================================================= -->
+    <div class="flex-1 min-h-0 flex flex-col gap-2.5 lg:gap-3">
+
+      <!-- =======================================================
+           FILA SUPERIOR: EVOLUCIÓN MENSUAL (6) | UTILIDAD Y MARGEN (6)
+           ======================================================= -->
+      <section class="lg:flex-[1.12] min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5 lg:gap-3">
+
+        <!-- Izquierda (6 cols): Evolución Mensual -->
+        <div class="lg:col-span-6 bg-white dark:bg-exec-card p-3.5 lg:p-4 rounded-xl border border-slate-200 dark:border-exec-border shadow-sm flex flex-col min-h-0">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2 shrink-0">
+            <div class="min-w-0">
+              <h2 class="text-sm font-bold text-slate-900 dark:text-white leading-tight truncate">
+                Evolución Mensual: Proyectado, Facturado y Gastos
+              </h2>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                Comparativa de meta proyectada, ingresos facturados y costos operativos
+              </p>
+            </div>
+            <div class="flex items-center gap-3 text-[11px] text-slate-600 dark:text-slate-300 shrink-0">
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#94a3b8] dark:bg-[#64748b]"></span> Proyectado</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#06b6d4]"></span> Facturado</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#ec4899]"></span> Gastos</span>
+            </div>
+          </div>
+
+          <div class="flex-1 min-h-[200px] lg:min-h-0 relative w-full">
+            <canvas id="monthlyChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Derecha (6 cols): Utilidad Neta y Margen (%) -->
+        <div class="lg:col-span-6 bg-white dark:bg-exec-card p-3.5 lg:p-4 rounded-xl border border-slate-200 dark:border-exec-border shadow-sm flex flex-col min-h-0">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2 shrink-0">
+            <div class="min-w-0">
+              <h2 class="text-sm font-bold text-slate-900 dark:text-white leading-tight truncate">
+                Utilidad Neta y Margen (%)
+              </h2>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                Desempeño mensual de utilidad operativa neta y porcentaje de rentabilidad
+              </p>
+            </div>
+            <div class="flex items-center gap-3 text-[11px] text-slate-600 dark:text-slate-300 shrink-0">
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-gradient-to-b from-[#2563eb] to-[#38bdf8]"></span> Utilidad ($)</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#f59e0b]"></span> Margen (%)</span>
+            </div>
+          </div>
+
+          <div class="flex-1 min-h-[200px] lg:min-h-0 relative w-full">
+            <canvas id="profitChart"></canvas>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- =======================================================
+           FILA INFERIOR: RENTABILIDAD CLIENTES (6) | TIPO SERVICIO (3) | CARTERA (3)
+           ======================================================= -->
+      <section class="lg:flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5 lg:gap-3">
+
+        <!-- Izquierda (6 cols): Tabla Ejecutiva de Rentabilidad por Centro de Costo -->
+        <div class="lg:col-span-6 bg-white dark:bg-exec-card p-3.5 lg:p-4 rounded-xl border border-slate-200 dark:border-exec-border shadow-sm flex flex-col min-h-0">
+          <div class="mb-2 shrink-0">
+            <h2 class="text-sm font-bold text-slate-900 dark:text-white leading-tight">
+              Rentabilidad por Centro de Costo (Clientes)
+            </h2>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">
+              Ingresos facturados vs. costos operativos y margen de contribución
+            </p>
+          </div>
+
+          <div class="flex-1 min-h-0 overflow-auto rounded-lg border border-slate-200 dark:border-exec-border flex flex-col">
+            <table class="w-full text-left border-collapse">
+              <thead class="sticky top-0 z-10">
+                <tr class="bg-slate-50 dark:bg-[#182334] text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-exec-border">
+                  <th class="py-2 px-3 font-semibold">Centro de Costo / Cliente</th>
+                  <th class="py-2 px-3 font-semibold text-right">Facturado ($)</th>
+                  <th class="py-2 px-3 font-semibold text-right">Gastos ($)</th>
+                  <th class="py-2 px-3 font-semibold text-right">Margen (%)</th>
+                  <th class="py-2 px-3 font-semibold text-center">Rendimiento</th>
+                  <th class="py-2 px-3 font-semibold text-right w-28">Progreso</th>
+                </tr>
+              </thead>
+              <tbody id="clientTableBody" class="divide-y divide-slate-100 dark:divide-exec-border text-xs">
+                <!-- Filas generadas dinámicamente -->
+              </tbody>
+              <tfoot id="clientTableFoot" class="border-t-2 border-slate-300 dark:border-slate-700 bg-slate-50/80 dark:bg-[#162030] text-xs font-bold">
+                <!-- Fila Total Portafolio generada dinámicamente -->
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        <!-- Centro (3 cols): Distribución por Tipo de Servicio -->
+        <div class="lg:col-span-3 bg-white dark:bg-exec-card p-3.5 lg:p-4 rounded-xl border border-slate-200 dark:border-exec-border shadow-sm flex flex-col justify-between min-h-0">
+          <div class="shrink-0">
+            <h2 class="text-sm font-bold text-slate-900 dark:text-white leading-tight truncate">
+              Distribución por Tipo de Servicio
+            </h2>
+            <p id="donutSubtitle" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              Proporción Preventivo vs. Correctivo
+            </p>
+          </div>
+
+          <div class="relative flex-1 min-h-[140px] lg:min-h-0 w-full my-1.5 flex items-center justify-center">
+            <canvas id="typeChart"></canvas>
+            <!-- Texto central dentro de la dona -->
+            <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+              <span class="text-[9px] uppercase tracking-widest text-slate-400 font-semibold">TOTAL SERVICIOS</span>
+              <span id="donutCenterTotal" class="text-base font-extrabold text-slate-900 dark:text-white mt-0.5">$0</span>
+            </div>
+          </div>
+
+          <!-- 2 Mini-tarjetas lado a lado -->
+          <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-exec-border shrink-0">
+            <div class="p-2 rounded-lg bg-cyan-50/70 dark:bg-cyan-950/30 border border-cyan-200/70 dark:border-cyan-500/25">
+              <div class="flex items-center justify-between mb-0.5">
+                <span class="text-[11px] font-semibold text-cyan-700 dark:text-[#22d3ee]">Preventivo</span>
+                <span id="prevPct" class="text-[11px] font-bold text-cyan-700 dark:text-[#22d3ee]">0%</span>
+              </div>
+              <div id="prevVal" class="text-xs font-bold text-slate-900 dark:text-white truncate">$0</div>
+            </div>
+
+            <div class="p-2 rounded-lg bg-orange-50/70 dark:bg-orange-950/30 border border-orange-200/70 dark:border-orange-500/25">
+              <div class="flex items-center justify-between mb-0.5">
+                <span class="text-[11px] font-semibold text-orange-700 dark:text-[#fb923c]">Correctivo</span>
+                <span id="corrPct" class="text-[11px] font-bold text-orange-700 dark:text-[#fb923c]">0%</span>
+              </div>
+              <div id="corrVal" class="text-xs font-bold text-slate-900 dark:text-white truncate">$0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Derecha (3 cols): Cartera -->
+        <div class="lg:col-span-3 bg-white dark:bg-exec-card p-3.5 lg:p-4 rounded-xl border border-slate-200 dark:border-exec-border shadow-sm flex flex-col justify-between min-h-0">
+          <div class="shrink-0">
+            <h2 class="text-sm font-bold text-slate-900 dark:text-white leading-tight">Cartera</h2>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Seguimiento administrativo de facturación</p>
+          </div>
+
+          <div class="space-y-3 my-2 flex-1 flex flex-col justify-center">
+            <!-- Barra 1: Facturas Pagadas -->
+            <div>
+              <div class="flex justify-between text-[11px] font-medium mb-1">
+                <span class="text-emerald-700 dark:text-emerald-300 truncate pr-1">Facturas Pagadas</span>
+                <span id="statusPaidPct" class="font-bold text-emerald-600 dark:text-[#10b981] shrink-0">0%</span>
+              </div>
+              <div class="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-2 overflow-hidden">
+                <div id="statusPaidBar" class="bg-[#10b981] h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+              </div>
+              <div id="statusPaidVal" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">$0</div>
+            </div>
+
+            <!-- Barra 2: Facturadas -->
+            <div>
+              <div class="flex justify-between text-[11px] font-medium mb-1">
+                <span class="text-cyan-700 dark:text-cyan-300 truncate pr-1">Facturadas (en trámite)</span>
+                <span id="statusRadPct" class="font-bold text-cyan-600 dark:text-[#06b6d4] shrink-0">0%</span>
+              </div>
+              <div class="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-2 overflow-hidden">
+                <div id="statusRadBar" class="bg-[#06b6d4] h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+              </div>
+              <div id="statusRadVal" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">$0</div>
+            </div>
+
+            <!-- Barra 3: Pendientes por Facturar -->
+            <div>
+              <div class="flex justify-between text-[11px] font-medium mb-1">
+                <span class="text-orange-700 dark:text-orange-300 truncate pr-1">Pendientes por Facturar</span>
+                <span id="statusPendPct" class="font-bold text-orange-600 dark:text-[#f97316] shrink-0">0%</span>
+              </div>
+              <div class="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-2 overflow-hidden">
+                <div id="statusPendBar" class="bg-[#f97316] h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+              </div>
+              <div id="statusPendVal" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">$0</div>
+            </div>
+          </div>
+
+          <!-- Recuadro inferior destacado -->
+          <div class="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-1.5 text-[11px] text-emerald-800 dark:text-emerald-200 min-w-0">
+              <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-[#34d399] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+              <span id="collectionMetricLabel" class="truncate">Tiempo promedio de recaudo:</span>
+            </div>
+            <span id="collectionAvgDays" class="text-[11px] font-bold text-emerald-700 dark:text-[#34d399] whitespace-nowrap">—</span>
+          </div>
+        </div>
+
+      </section>
+
+    </div>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. CONEXIÓN EN TIEMPO REAL A SUPABASE (REUTILIZANDO common.js / HVAC.cfg)
+    // =========================================================================
+    const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    const fullMonths = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+    const RAW_STATE = {
+      loaded: false,
+      clientsMap: new Map(),   // normKey -> Nombre oficial del cliente
+      clientsById: new Map(),  // id -> Nombre oficial del cliente
+      years: new Set([new Date().getFullYear()]),
+      globalProjections: [],   // [{ year, month (0-11), amount }]
+      clientProjections: [],   // [{ year, month (0-11), client, amount }]
+      invoices: [],            // [{ year, month (0-11), client, amount, expenses, type, isPaid, hasExplicitPaymentField, collectDays, billLeadDays }]
+      pendingOrders: [],       // [{ year, month (0-11), client, estimatedAmount }]
+      extraExpenses: [],       // [{ year, month (0-11), client, amount }]
+      payrollRecords: []       // [{ year, month (0-11), client, amount }]
+    };
+
+    const normText = (v) => String(v || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ').trim().toUpperCase();
+
+    const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, ch => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+    ));
+
+    function parseYearMonth(dateVal) {
+      if (!dateVal) return null;
+      const str = String(dateVal).trim();
+      const m = str.match(/^(\d{4})-(\d{2})/);
+      if (m) {
+        const year = Number(m[1]);
+        const month = Number(m[2]) - 1;
+        if (year >= 2000 && year <= 2100 && month >= 0 && month <= 11) return { year, month };
+      }
+      const d = new Date(str);
+      if (isNaN(d.getTime())) return null;
+      return { year: d.getFullYear(), month: d.getMonth() };
+    }
+
+    function normalizeServiceType(orderLike) {
+      const check = (val) => {
+        const k = normText(val);
+        if (k === 'COR' || k === 'CORRECTIVO' || k === 'CORRECTIVA') return 'CORRECTIVO';
+        if (k === 'REV' || k === 'REVISION') return 'REVISION';
+        if (k === 'PRE' || k === 'PREVENTIVO' || k === 'PREVENTIVA') return 'PREVENTIVO';
+        return '';
+      };
+      const explicit = [
+        orderLike.tipoRutina,
+        orderLike.maintenanceType,
+        orderLike.routineType,
+        orderLike.type,
+        orderLike.invoice && orderLike.invoice.maintenanceType
+      ].map(check).find(Boolean);
+      if (explicit) return explicit;
+      const id = String(orderLike.id || '');
+      if (/^COR(?:RECTIVO|[-_]|\d|$)/i.test(id)) return 'CORRECTIVO';
+      if (/^REV(?:ISION|[-_]|\d|$)/i.test(id)) return 'REVISION';
+      return 'PREVENTIVO';
+    }
+
+    function stripZoneSuffix(id) {
+      return String(id || '').replace(/-P\d+$/i, '');
+    }
+
+    function registerClient(name, id) {
+      const clean = String(name || '').trim();
+      if (!clean) return 'Sin cliente asignado';
+      const key = normText(clean);
+      if (!RAW_STATE.clientsMap.has(key)) {
+        RAW_STATE.clientsMap.set(key, clean);
+      }
+      const canonical = RAW_STATE.clientsMap.get(key);
+      if (id != null && String(id).trim() !== '') {
+        RAW_STATE.clientsById.set(String(id).trim(), canonical);
+      }
+      return canonical;
+    }
+
+    function resolveClient(nameOrId, clientId) {
+      if (clientId != null && RAW_STATE.clientsById.has(String(clientId).trim())) {
+        return RAW_STATE.clientsById.get(String(clientId).trim());
+      }
+      const raw = String(nameOrId || '').trim();
+      if (!raw) return '';
+      if (RAW_STATE.clientsById.has(raw)) return RAW_STATE.clientsById.get(raw);
+      const key = normText(raw);
+      if (RAW_STATE.clientsMap.has(key)) return RAW_STATE.clientsMap.get(key);
+      return registerClient(raw, clientId);
+    }
+
+    function readLocalJson(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        return parsed ?? fallback;
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    async function sbGet(endpoint) {
+      try {
+        if (window.HVAC && HVAC.sb && typeof HVAC.sb.fetch === 'function') {
+          const res = await HVAC.sb.fetch(endpoint, 'GET', null, null, { quiet: true });
+          if (Array.isArray(res)) return res;
+        }
+        const baseUrl = (window.HVAC && HVAC.cfg && typeof HVAC.cfg.url === 'function')
+          ? HVAC.cfg.url()
+          : 'https://ahmicbkxpudqafbiuiav.supabase.co';
+        const apiKey = (window.HVAC && HVAC.cfg && typeof HVAC.cfg.key === 'function')
+          ? HVAC.cfg.key()
+          : '';
+        if (!apiKey) return null;
+        const r = await fetch(`${baseUrl}/rest/v1/${endpoint}`, {
+          headers: { apikey: apiKey, Authorization: `Bearer ${apiKey}` },
+          cache: 'no-store'
+        });
+        if (!r.ok) return null;
+        return await r.json();
+      } catch (err) {
+        console.warn('[Gerencia] Consulta omitida:', endpoint, err);
+        return null;
+      }
+    }
+
+    async function sbGetPaginated(baseEndpoint, pageSize = 1000) {
+      const all = [];
+      for (let offset = 0; offset < 10000; offset += pageSize) {
+        const sep = baseEndpoint.includes('?') ? '&' : '?';
+        const page = await sbGet(`${baseEndpoint}${sep}limit=${pageSize}&offset=${offset}`);
+        if (!Array.isArray(page)) return offset === 0 ? null : all;
+        all.push(...page);
+        if (page.length < pageSize) break;
+      }
+      return all;
+    }
+
+    function setSyncStatus(mode, text) {
+      const btn = document.getElementById('syncBadgeBtn');
+      const dot = document.getElementById('syncDot');
+      const lbl = document.getElementById('syncText');
+      if (!btn || !dot || !lbl) return;
+      lbl.textContent = text;
+      if (mode === 'ok') {
+        btn.className = 'hidden xl:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 cursor-pointer transition';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1.5 animate-pulse';
+      } else if (mode === 'warn') {
+        btn.className = 'hidden xl:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300 border border-orange-200 dark:border-orange-500/30 cursor-pointer transition';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-orange-400 mr-1.5';
+      } else {
+        btn.className = 'hidden xl:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 cursor-pointer transition';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 mr-1.5 animate-ping';
+      }
+    }
+
+    async function loadSupabaseData() {
+      setSyncStatus('loading', 'Sincronizando…');
+
+      RAW_STATE.clientsMap.clear();
+      RAW_STATE.clientsById.clear();
+      RAW_STATE.years = new Set([new Date().getFullYear()]);
+      RAW_STATE.globalProjections = [];
+      RAW_STATE.clientProjections = [];
+      RAW_STATE.invoices = [];
+      RAW_STATE.pendingOrders = [];
+      RAW_STATE.extraExpenses = [];
+      RAW_STATE.payrollRecords = [];
+
+      // Proyección escalar ligera sobre hvac_orders (sin descargar fotos base64 ni ejecuciones pesadas)
+      const orderSelect = [
+        'row_id:id',
+        'order_id:payload->>id',
+        'client:payload->>client',
+        'client_id:payload->>clientId',
+        'order_date:payload->>date',
+        'updated_at:payload->>updatedAt',
+        'status:payload->>status',
+        'zone_base_id:payload->>zoneBaseId',
+        'zone_parts:payload->>zoneParts',
+        'tipo_rutina:payload->>tipoRutina',
+        'maintenance_type:payload->>maintenanceType',
+        'routine_type:payload->>routineType',
+        'budget:payload->>budget',
+        'invoice:payload->invoice'
+      ].join(',');
+
+      const stateKeysFilter = [
+        'HVAC_FINANCIAL_PROJECTIONS_BACKUP',
+        'HVAC_PROJECTIONS_BACKUP',
+        'HVAC_MANUAL_INVOICES_BACKUP',
+        'HVAC_CAJA_BACKUP'
+      ].join(',');
+
+      const [
+        clientsRows,
+        ordersRows,
+        appStateRows,
+        proyTableRows,
+        cajaTableRows,
+        transfersRows,
+        overtimeRows
+      ] = await Promise.all([
+        sbGetPaginated('hvac_clients?select=id,payload'),
+        sbGetPaginated(`hvac_orders?select=${orderSelect}`),
+        sbGet(`hvac_app_state?select=id,payload&id=in.(${stateKeysFilter})`),
+        sbGetPaginated('hvac_proyecciones?select=id,payload'),
+        sbGetPaginated('hvac_caja?select=id,payload'),
+        sbGetPaginated('hvac_transfers?select=work_date,amount,status,to_client_id,to_client_name,from_client_id,from_client_name'),
+        sbGetPaginated('hvac_overtime?select=work_date,amount,status')
+      ]);
+
+      const usedCloud = Array.isArray(ordersRows) || Array.isArray(clientsRows);
+
+      // 1) Clientes / Centros de Costo oficiales
+      const rawClients = Array.isArray(clientsRows)
+        ? clientsRows.map(r => (r && r.payload) ? { ...r.payload, id: r.payload.id ?? r.id } : null).filter(Boolean)
+        : readLocalJson('HVAC_CLIENTS_BACKUP', []);
+      rawClients.forEach(c => {
+        if (c && (c.name || c.businessName)) {
+          registerClient(c.name || c.businessName, c.id);
+        }
+      });
+
+      // Desempaquetar estados de hvac_app_state
+      const stateMap = new Map();
+      if (Array.isArray(appStateRows)) {
+        appStateRows.forEach(row => {
+          if (!row || !row.id || !row.payload) return;
+          try {
+            const parsed = typeof row.payload.data === 'string' ? JSON.parse(row.payload.data) : row.payload;
+            stateMap.set(String(row.id), parsed);
+          } catch (_) {}
+        });
+      }
+      const getStateArray = (key, tableRows) => {
+        if (Array.isArray(tableRows) && tableRows.length) {
+          return tableRows.map(r => (r && r.payload) ? r.payload : r).filter(Boolean);
+        }
+        if (stateMap.has(key) && Array.isArray(stateMap.get(key))) return stateMap.get(key);
+        const local = readLocalJson(key, []);
+        return Array.isArray(local) ? local : [];
+      };
+
+      // 2) Meta Proyectada (Proyección financiera mensual global + Proyecciones por cliente)
+      const finProjList = getStateArray('HVAC_FINANCIAL_PROJECTIONS_BACKUP', null);
+      finProjList.forEach(p => {
+        if (!p) return;
+        const idStr = String(p.id || '');
+        const year = Number(p.year || idStr.slice(0, 4));
+        const month = Number(p.month || idStr.slice(5, 7)) - 1;
+        const amount = Number(p.projectedAmount ?? p.amount ?? p.value ?? 0);
+        if (Number.isInteger(year) && month >= 0 && month <= 11 && Number.isFinite(amount) && amount >= 0) {
+          RAW_STATE.years.add(year);
+          RAW_STATE.globalProjections.push({ year, month, amount });
+        }
+      });
+
+      const routineProjList = getStateArray('HVAC_PROJECTIONS_BACKUP', proyTableRows);
+      const orderBudgetByOrderId = new Map();
+      routineProjList.forEach(p => {
+        if (!p) return;
+        const year = Number(p.year);
+        const month = Number(p.month) - 1;
+        const budget = Number(p.budget ?? p.amount ?? p.value ?? 0);
+        const client = resolveClient(p.client || p.clientName, p.clientId);
+        if (Number.isInteger(year) && month >= 0 && month <= 11 && Number.isFinite(budget) && budget > 0) {
+          RAW_STATE.years.add(year);
+          RAW_STATE.clientProjections.push({ year, month, client: client || 'Sin cliente asignado', amount: budget });
+          const linkedIds = Array.isArray(p.orderIds) ? p.orderIds : (p.orderId ? [p.orderId] : []);
+          linkedIds.forEach(oid => {
+            if (oid) orderBudgetByOrderId.set(stripZoneSuffix(oid), budget);
+          });
+        }
+      });
+
+      // 3) Órdenes de trabajo (Facturadas BILLED y Completadas pendientes por facturar COMPLETED)
+      let normalizedOrders = [];
+      if (Array.isArray(ordersRows)) {
+        normalizedOrders = ordersRows.map(r => {
+          let inv = r.invoice;
+          if (typeof inv === 'string') { try { inv = JSON.parse(inv); } catch (_) { inv = null; } }
+          return {
+            id: String(r.order_id || r.row_id || ''),
+            client: r.client || '',
+            clientId: r.client_id,
+            date: r.order_date || '',
+            updatedAt: r.updated_at || '',
+            status: String(r.status || 'PENDING').toUpperCase(),
+            zoneBaseId: r.zone_base_id || '',
+            zoneParts: Number(r.zone_parts || 0),
+            tipoRutina: r.tipo_rutina || '',
+            maintenanceType: r.maintenance_type || '',
+            routineType: r.routine_type || '',
+            budget: Number(r.budget || 0),
+            invoice: (inv && typeof inv === 'object') ? inv : null
+          };
+        });
+      } else {
+        normalizedOrders = readLocalJson('HVAC_ORDERS_BACKUP', []);
+      }
+
+      const clientInvoiceHistory = new Map();
+      const seenMatrixHolders = new Set();
+      const pendingMatrices = new Map();
+
+      normalizedOrders.forEach(o => {
+        if (!o || !o.id || String(o.id).startsWith('HIST-')) return;
+        const clientName = resolveClient(o.client, o.clientId) || 'Sin cliente asignado';
+        const sType = normalizeServiceType(o);
+        const inv = o.invoice && typeof o.invoice === 'object' ? o.invoice : null;
+
+        if (o.status === 'BILLED' && inv) {
+          // Respetar matriz dividida por zonas (-P#): una sola factura en la parte titular
+          if (inv.matrixRef && !(Number(inv.amount) > 0)) return;
+          const baseKey = o.zoneBaseId || stripZoneSuffix(o.id);
+          if (o.zoneParts > 1 && seenMatrixHolders.has(baseKey) && !(Number(inv.amount) > 0)) return;
+          if (o.zoneParts > 1) seenMatrixHolders.add(baseKey);
+
+          const amount = Number(inv.amount || 0);
+          const expenses = Number(inv.expenses || 0);
+          if (!String(inv.number || '').trim() && amount <= 0) return;
+
+          const ym = parseYearMonth(inv.date || o.date || o.updatedAt);
+          if (!ym) return;
+          RAW_STATE.years.add(ym.year);
+
+          if (amount > 0) {
+            const prevH = clientInvoiceHistory.get(clientName) || { sum: 0, count: 0 };
+            prevH.sum += amount;
+            prevH.count += 1;
+            clientInvoiceHistory.set(clientName, prevH);
+          }
+
+          const rawInvStatus = normText(inv.paymentStatus || inv.collectionStatus || inv.carteraStatus || inv.status || '');
+          const isExplicitlyPaid = inv.paid === true || !!inv.paidAt || rawInvStatus === 'PAGADA' || rawInvStatus === 'PAGADO' || rawInvStatus === 'PAID' || rawInvStatus === 'RECAUDADA';
+
+          let collectDays = null;
+          const startMs = Date.parse(inv.date || o.date || '');
+          const endMs = inv.paidAt ? Date.parse(inv.paidAt) : NaN;
+          if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
+            collectDays = Math.round((endMs - startMs) / 86400000);
+          }
+          let billLeadDays = null;
+          const execMs = Date.parse(o.date || '');
+          const billMs = Date.parse(inv.date || '');
+          if (Number.isFinite(execMs) && Number.isFinite(billMs) && billMs >= execMs) {
+            billLeadDays = Math.round((billMs - execMs) / 86400000);
+          }
+
+          RAW_STATE.invoices.push({
+            year: ym.year,
+            month: ym.month,
+            client: clientName,
+            amount,
+            expenses: Math.max(0, expenses),
+            type: sType,
+            isPaid: isExplicitlyPaid,
+            hasExplicitPaymentField: ('paid' in inv) || ('paidAt' in inv) || !!rawInvStatus,
+            collectDays,
+            billLeadDays
+          });
+        } else if (o.status === 'COMPLETED' && sType !== 'REVISION') {
+          const baseId = o.zoneBaseId || stripZoneSuffix(o.id);
+          if (pendingMatrices.has(baseId)) return;
+          const ym = parseYearMonth(o.date || o.updatedAt);
+          if (!ym) return;
+          RAW_STATE.years.add(ym.year);
+          const directBudget = Number(o.budget || (inv && inv.amount) || orderBudgetByOrderId.get(baseId) || 0);
+          pendingMatrices.set(baseId, {
+            baseId,
+            year: ym.year,
+            month: ym.month,
+            client: clientName,
+            directBudget
+          });
+        }
+      });
+
+      // 4) Facturas históricas / manuales (HVAC_MANUAL_INVOICES_BACKUP)
+      const manualInvoices = getStateArray('HVAC_MANUAL_INVOICES_BACKUP', null);
+      manualInvoices.forEach(item => {
+        if (!item || !item.invoice) return;
+        const inv = item.invoice;
+        const amount = Number(inv.amount || 0);
+        const expenses = Number(inv.expenses || 0);
+        if (!String(inv.number || '').trim() && amount <= 0) return;
+        const ym = parseYearMonth(inv.date || item.date);
+        if (!ym) return;
+        RAW_STATE.years.add(ym.year);
+        const clientName = resolveClient(item.client || item.clientName, item.clientId) || 'Sin cliente asignado';
+        const sType = normalizeServiceType(item);
+
+        if (amount > 0) {
+          const prevH = clientInvoiceHistory.get(clientName) || { sum: 0, count: 0 };
+          prevH.sum += amount;
+          prevH.count += 1;
+          clientInvoiceHistory.set(clientName, prevH);
+        }
+
+        const rawInvStatus = normText(inv.paymentStatus || inv.collectionStatus || inv.status || '');
+        const isExplicitlyPaid = inv.paid === true || !!inv.paidAt || rawInvStatus === 'PAGADA' || rawInvStatus === 'PAGADO' || rawInvStatus === 'PAID';
+
+        RAW_STATE.invoices.push({
+          year: ym.year,
+          month: ym.month,
+          client: clientName,
+          amount,
+          expenses: Math.max(0, expenses),
+          type: sType,
+          isPaid: isExplicitlyPaid,
+          hasExplicitPaymentField: ('paid' in inv) || ('paidAt' in inv) || !!rawInvStatus,
+          collectDays: null,
+          billLeadDays: null
+        });
+      });
+
+      // Estimar valor de órdenes completadas pendientes por facturar (presupuesto directo o promedio histórico del cliente)
+      const globalAvgInvoice = RAW_STATE.invoices.length
+        ? RAW_STATE.invoices.reduce((acc, x) => acc + x.amount, 0) / RAW_STATE.invoices.length
+        : 0;
+      pendingMatrices.forEach(p => {
+        const hist = clientInvoiceHistory.get(p.client);
+        const fallbackAvg = hist && hist.count > 0 ? (hist.sum / hist.count) : globalAvgInvoice;
+        RAW_STATE.pendingOrders.push({
+          year: p.year,
+          month: p.month,
+          client: p.client,
+          estimatedAmount: p.directBudget > 0 ? p.directBudget : Math.round(fallbackAvg)
+        });
+      });
+
+      // 5) Egresos de Caja Menor vinculados a centro de costo (no incluidos ya en factura)
+      const cajaList = getStateArray('HVAC_CAJA_BACKUP', cajaTableRows);
+      cajaList.forEach(mov => {
+        if (!mov) return;
+        const kind = normText(mov.type || mov.tipo || mov.kind || '');
+        if (kind.includes('INGRESO') || kind.includes('RECARGA') || kind.includes('APERTURA')) return;
+        if (mov.includedInInvoice === true) return;
+        const val = Number(mov.amount ?? mov.valor ?? mov.expense ?? 0);
+        if (!Number.isFinite(val) || val <= 0) return;
+        const ym = parseYearMonth(mov.date || mov.fecha || mov.createdAt);
+        if (!ym) return;
+        const clientName = (mov.client || mov.clientName || mov.clientId)
+          ? resolveClient(mov.client || mov.clientName, mov.clientId)
+          : '';
+        if (clientName) {
+          RAW_STATE.extraExpenses.push({ year: ym.year, month: ym.month, client: clientName, amount: val });
+        }
+      });
+
+      // 6) Nómina Operativa Real: Transportes (hvac_transfers) + Horas Extras (hvac_overtime)
+      if (Array.isArray(transfersRows)) {
+        transfersRows.forEach(tr => {
+          if (!tr) return;
+          const st = normText(tr.status || '');
+          if (st === 'RECHAZADO' || st === 'ANULADO') return;
+          const amount = Number(tr.amount || 0);
+          if (!Number.isFinite(amount) || amount <= 0) return;
+          const ym = parseYearMonth(tr.work_date);
+          if (!ym) return;
+          RAW_STATE.years.add(ym.year);
+          const clientName = resolveClient(tr.to_client_name || tr.from_client_name, tr.to_client_id || tr.from_client_id);
+          RAW_STATE.payrollRecords.push({ year: ym.year, month: ym.month, client: clientName || '', amount });
+        });
+      }
+
+      if (Array.isArray(overtimeRows)) {
+        overtimeRows.forEach(ot => {
+          if (!ot) return;
+          const st = normText(ot.status || '');
+          if (st === 'RECHAZADA' || st === 'RECHAZADO' || st === 'ANULADA') return;
+          const amount = Number(ot.amount || 0);
+          if (!Number.isFinite(amount) || amount <= 0) return;
+          const ym = parseYearMonth(ot.work_date);
+          if (!ym) return;
+          RAW_STATE.years.add(ym.year);
+          RAW_STATE.payrollRecords.push({ year: ym.year, month: ym.month, client: '', amount });
+        });
+      }
+
+      RAW_STATE.loaded = true;
+      populateDynamicFilters();
+      setSyncStatus(usedCloud ? 'ok' : 'warn', usedCloud ? 'Datos Sincronizados' : 'Respaldo Local');
+      updateDashboard();
+    }
+
+    function populateDynamicFilters() {
+      const yearSel = document.getElementById('filterYear');
+      const clientSel = document.getElementById('filterClient');
+      const currentYear = new Date().getFullYear();
+
+      const prevYear = yearSel.value;
+      const sortedYears = [...RAW_STATE.years].filter(y => Number.isInteger(y)).sort((a, b) => b - a);
+      if (!sortedYears.length) sortedYears.push(currentYear);
+
+      yearSel.innerHTML = sortedYears.map(y => {
+        const tag = y === currentYear ? `${y} (Actual)` : `${y} (Histórico)`;
+        return `<option value="${y}" class="dark:bg-exec-card">${tag}</option>`;
+      }).join('');
+
+      if (RAW_STATE.loaded && sortedYears.includes(Number(prevYear)) && prevYear !== '') {
+        const yearsWithInvoices = new Set(RAW_STATE.invoices.map(i => i.year));
+        if (yearsWithInvoices.size && !yearsWithInvoices.has(Number(prevYear))) {
+          yearSel.value = String([...yearsWithInvoices].sort((a, b) => b - a)[0]);
+        } else {
+          yearSel.value = String(prevYear);
+        }
+      } else {
+        const yearsWithInvoices = new Set(RAW_STATE.invoices.map(i => i.year));
+        const bestYear = yearsWithInvoices.has(currentYear)
+          ? currentYear
+          : ([...yearsWithInvoices].sort((a, b) => b - a)[0] || sortedYears[0]);
+        yearSel.value = String(bestYear);
+      }
+
+      const prevClient = clientSel.value;
+      const sortedClients = [...new Set(RAW_STATE.clientsMap.values())].sort((a, b) => a.localeCompare(b, 'es-CO'));
+      clientSel.innerHTML = `<option value="ALL" class="dark:bg-exec-card">Todos (Consolidado)</option>` +
+        sortedClients.map(c => `<option value="${escHtml(c)}" class="dark:bg-exec-card">${escHtml(c)}</option>`).join('');
+
+      if (prevClient !== 'ALL' && sortedClients.includes(prevClient)) {
+        clientSel.value = prevClient;
+      } else {
+        clientSel.value = 'ALL';
+      }
+    }
+
+    // =========================================================================
+    // 2. UTILIDADES DE FORMATEO DE MONEDA (COP)
+    // =========================================================================
+    const formatCOP = (val) => {
+      return new Intl.NumberFormat('es-CO', {
+        style: 'currency',
+        currency: 'COP',
+        maximumFractionDigits: 0
+      }).format(Number.isFinite(val) ? val : 0);
+    };
+
+    const formatCompactCOP = (val) => {
+      const n = Number.isFinite(val) ? val : 0;
+      if (Math.abs(n) >= 1000000) {
+        return '$' + (n / 1000000).toFixed(1) + 'M';
+      }
+      if (Math.abs(n) >= 1000) {
+        return '$' + (n / 1000).toFixed(0) + 'K';
+      }
+      return formatCOP(n);
+    };
+
+    // =========================================================================
+    // 3. INSTANCIAS DE CHART.JS Y ACTUALIZACIÓN DINÁMICA
+    // =========================================================================
+    let monthlyChartInstance = null;
+    let profitChartInstance = null;
+    let typeChartInstance = null;
+
+    function updateDashboard() {
+      try {
+        const year = Number(document.getElementById('filterYear').value) || new Date().getFullYear();
+        const monthFilter = document.getElementById('filterMonth').value;
+        const clientFilter = document.getElementById('filterClient').value;
+        const isDark = document.documentElement.classList.contains('dark');
+
+        const textColor = isDark ? '#94a3b8' : '#64748b';
+        const gridColor = isDark ? 'rgba(30, 45, 64, 0.75)' : 'rgba(226, 232, 240, 0.85)';
+        const tooltipBg = isDark ? '#0f1722' : '#0f172a';
+        const tooltipBorder = isDark ? '#1e2d40' : '#334155';
+
+        const inMonthFilter = (mIdx) => monthFilter === 'ALL' || parseInt(monthFilter, 10) === mIdx;
+        const inClientFilter = (cName) => clientFilter === 'ALL' || cName === clientFilter;
+
+        const arrProy = new Array(12).fill(0);
+        const arrFact = new Array(12).fill(0);
+        const arrGast = new Array(12).fill(0);
+        const arrUtil = new Array(12).fill(0);
+        const arrMargin = new Array(12).fill(0);
+
+        // Proyección mensual según filtro de cliente
+        const globalProjByMonth = new Map();
+        RAW_STATE.globalProjections.forEach(gp => {
+          if (gp.year === year) {
+            globalProjByMonth.set(gp.month, (globalProjByMonth.get(gp.month) || 0) + gp.amount);
+          }
+        });
+
+        const clientProjByMonth = new Array(12).fill(0);
+        RAW_STATE.clientProjections.forEach(cp => {
+          if (cp.year === year && inClientFilter(cp.client)) {
+            clientProjByMonth[cp.month] += cp.amount;
+          }
+        });
+
+        for (let m = 0; m < 12; m++) {
+          if (clientFilter === 'ALL' && globalProjByMonth.has(m)) {
+            arrProy[m] = globalProjByMonth.get(m);
+          } else {
+            arrProy[m] = clientProjByMonth[m];
+          }
+        }
+
+        let totalProy = 0;
+        let totalFact = 0;
+        let totalGast = 0;
+        let totalNomina = 0;
+        let totalPrev = 0;
+        let totalCorr = 0;
+
+        for (let m = 0; m < 12; m++) {
+          if (inMonthFilter(m)) totalProy += arrProy[m];
+        }
+
+        // Acumuladores de portafolio por cliente (ignora clientFilter para mantener comparativa de todos los centros de costo)
+        const clientTotals = new Map();
+        const ensureClientBucket = (cName) => {
+          const key = cName || 'Sin cliente asignado';
+          if (!clientTotals.has(key)) {
+            clientTotals.set(key, { facturado: 0, gastos: 0 });
+          }
+          return clientTotals.get(key);
+        };
+
+        let carteraPaid = 0;
+        let carteraBilledInProcess = 0;
+        let carteraPendingToBill = 0;
+        let anyExplicitPaidFlag = false;
+        const collectDaysSamples = [];
+        const billLeadDaysSamples = [];
+
+        const allClientsFactByMonth = new Array(12).fill(0);
+        const selectedClientFactByMonth = new Array(12).fill(0);
+
+        RAW_STATE.invoices.forEach(inv => {
+          if (inv.year !== year) return;
+          allClientsFactByMonth[inv.month] += inv.amount;
+
+          if (inClientFilter(inv.client)) {
+            selectedClientFactByMonth[inv.month] += inv.amount;
+            arrFact[inv.month] += inv.amount;
+            arrGast[inv.month] += inv.expenses;
+
+            if (inMonthFilter(inv.month)) {
+              totalFact += inv.amount;
+              totalGast += inv.expenses;
+              if (inv.type === 'CORRECTIVO') {
+                totalCorr += inv.amount;
+              } else {
+                totalPrev += inv.amount;
+              }
+
+              if (inv.hasExplicitPaymentField) anyExplicitPaidFlag = true;
+              if (inv.isPaid) {
+                carteraPaid += inv.amount;
+              } else {
+                carteraBilledInProcess += inv.amount;
+              }
+              if (Number.isFinite(inv.collectDays)) collectDaysSamples.push(inv.collectDays);
+              if (Number.isFinite(inv.billLeadDays)) billLeadDaysSamples.push(inv.billLeadDays);
+            }
+          }
+
+          if (inMonthFilter(inv.month)) {
+            const bucket = ensureClientBucket(inv.client);
+            bucket.facturado += inv.amount;
+            bucket.gastos += inv.expenses;
+          }
+        });
+
+        RAW_STATE.extraExpenses.forEach(ex => {
+          if (ex.year !== year) return;
+          if (inClientFilter(ex.client)) {
+            arrGast[ex.month] += ex.amount;
+            if (inMonthFilter(ex.month)) totalGast += ex.amount;
+          }
+          if (inMonthFilter(ex.month) && ex.client) {
+            const bucket = ensureClientBucket(ex.client);
+            bucket.gastos += ex.amount;
+          }
+        });
+
+        RAW_STATE.payrollRecords.forEach(pr => {
+          if (pr.year !== year || !inMonthFilter(pr.month)) return;
+          if (clientFilter === 'ALL') {
+            totalNomina += pr.amount;
+          } else if (pr.client && pr.client === clientFilter) {
+            totalNomina += pr.amount;
+          } else if (!pr.client && allClientsFactByMonth[pr.month] > 0) {
+            const share = selectedClientFactByMonth[pr.month] / allClientsFactByMonth[pr.month];
+            totalNomina += Math.round(pr.amount * share);
+          }
+        });
+
+        RAW_STATE.pendingOrders.forEach(po => {
+          if (po.year !== year) return;
+          if (inClientFilter(po.client) && inMonthFilter(po.month)) {
+            carteraPendingToBill += po.estimatedAmount;
+          }
+        });
+
+        for (let m = 0; m < 12; m++) {
+          const mUtil = arrFact[m] - arrGast[m];
+          const mMargin = arrFact[m] > 0 ? Number(((mUtil / arrFact[m]) * 100).toFixed(1)) : 0;
+          arrUtil[m] = mUtil;
+          arrMargin[m] = mMargin;
+        }
+
+        // =====================================================================
+        // SECCIÓN 1: ACTUALIZACIÓN DE LAS 6 TARJETAS KPI
+        // =====================================================================
+        const diferencia = totalFact - totalProy;
+        const utilidad = totalFact - totalGast;
+        const factMenosNomina = totalFact - totalNomina;
+
+        const cumplimientoPct = totalProy > 0 ? ((totalFact / totalProy) * 100).toFixed(1) : '0.0';
+        const gastoRatioPct = totalFact > 0 ? ((totalGast / totalFact) * 100).toFixed(1) : '0.0';
+        const factMenosNominaPct = totalFact > 0 ? ((factMenosNomina / totalFact) * 100).toFixed(1) : '0.0';
+        const margenPct = totalFact > 0 ? ((utilidad / totalFact) * 100).toFixed(1) : '0.0';
+
+        document.getElementById('kpiProyectado').textContent = formatCOP(totalProy);
+        document.getElementById('kpiFacturado').textContent = formatCOP(totalFact);
+        document.getElementById('kpiCumplimientoBadge').textContent = `${cumplimientoPct}%`;
+
+        const diffEl = document.getElementById('kpiDiferencia');
+        diffEl.textContent = (diferencia >= 0 ? '+' : '') + formatCOP(diferencia);
+        diffEl.className = `text-base xl:text-lg font-bold mt-1 tracking-tight whitespace-nowrap ${
+          diferencia >= 0
+            ? 'text-emerald-600 dark:text-[#34d399]'
+            : 'text-orange-600 dark:text-[#fb923c]'
+        }`;
+        document.getElementById('kpiDiferenciaLabel').textContent =
+          totalProy === 0
+            ? 'Sin meta proyectada cargada'
+            : (diferencia >= 0 ? 'Por encima de lo proyectado' : 'Pendiente por alcanzar meta');
+
+        document.getElementById('kpiGastos').textContent = formatCOP(totalGast);
+        document.getElementById('kpiGastoRatio').textContent = `${gastoRatioPct}%`;
+
+        document.getElementById('kpiFactMenosNomina').textContent = formatCOP(factMenosNomina);
+        document.getElementById('kpiFactMenosNominaPct').textContent = `${factMenosNominaPct}%`;
+        document.getElementById('kpiNominaDescontada').textContent = `Nómina: ${formatCOP(totalNomina)}`;
+
+        document.getElementById('kpiUtilidad').textContent = formatCOP(utilidad);
+        document.getElementById('kpiMargenBadge').textContent = `Margen Neto: ${margenPct}%`;
+
+        // =====================================================================
+        // SECCIÓN 2: DONA PREVENTIVO VS CORRECTIVO Y CARTERA DINÁMICA
+        // =====================================================================
+        const totalServices = totalPrev + totalCorr;
+        const prevPct = totalServices > 0 ? Math.round((totalPrev / totalServices) * 100) : 0;
+        const corrPct = totalServices > 0 ? 100 - prevPct : 0;
+
+        document.getElementById('donutSubtitle').textContent =
+          monthFilter === 'ALL'
+            ? `Proporción Preventivo vs. Correctivo (Año ${year})`
+            : `Proporción en ${fullMonths[parseInt(monthFilter, 10)]} ${year}`;
+        document.getElementById('donutCenterTotal').textContent = formatCompactCOP(totalServices);
+        document.getElementById('prevPct').textContent = `${prevPct}%`;
+        document.getElementById('prevVal').textContent = formatCOP(totalPrev);
+        document.getElementById('corrPct').textContent = `${corrPct}%`;
+        document.getElementById('corrVal').textContent = formatCOP(totalCorr);
+
+        const totalCarteraUniverse = carteraPaid + carteraBilledInProcess + carteraPendingToBill;
+        const paidPct = totalCarteraUniverse > 0 ? Math.round((carteraPaid / totalCarteraUniverse) * 100) : 0;
+        const radPct = totalCarteraUniverse > 0 ? Math.round((carteraBilledInProcess / totalCarteraUniverse) * 100) : 0;
+        const pendPct = totalCarteraUniverse > 0 ? Math.max(0, 100 - paidPct - radPct) : 0;
+
+        document.getElementById('statusPaidPct').textContent = `${paidPct}%`;
+        document.getElementById('statusPaidBar').style.width = `${paidPct}%`;
+        document.getElementById('statusPaidVal').textContent = formatCOP(carteraPaid);
+
+        document.getElementById('statusRadPct').textContent = `${radPct}%`;
+        document.getElementById('statusRadBar').style.width = `${radPct}%`;
+        document.getElementById('statusRadVal').textContent = formatCOP(carteraBilledInProcess);
+
+        document.getElementById('statusPendPct').textContent = `${pendPct}%`;
+        document.getElementById('statusPendBar').style.width = `${pendPct}%`;
+        document.getElementById('statusPendVal').textContent = formatCOP(carteraPendingToBill);
+
+        const metricLbl = document.getElementById('collectionMetricLabel');
+        const metricVal = document.getElementById('collectionAvgDays');
+        if (collectDaysSamples.length > 0) {
+          const avg = Math.round(collectDaysSamples.reduce((a, b) => a + b, 0) / collectDaysSamples.length);
+          metricLbl.textContent = 'Tiempo promedio de recaudo:';
+          metricVal.textContent = `${avg} días`;
+        } else if (billLeadDaysSamples.length > 0) {
+          const avgBill = Math.round(billLeadDaysSamples.reduce((a, b) => a + b, 0) / billLeadDaysSamples.length);
+          metricLbl.textContent = 'Ciclo promedio a facturación:';
+          metricVal.textContent = `${avgBill} días`;
+        } else {
+          metricLbl.textContent = 'Tiempo promedio de recaudo:';
+          metricVal.textContent = anyExplicitPaidFlag ? '0 días' : 'N/D';
+        }
+
+        // =====================================================================
+        // GRÁFICA 1: EVOLUCIÓN MENSUAL (BARRAS AGRUPADAS CON PROYECTADO GRIS)
+        // =====================================================================
+        if (monthlyChartInstance) monthlyChartInstance.destroy();
+        const ctx1 = document.getElementById('monthlyChart').getContext('2d');
+        monthlyChartInstance = new Chart(ctx1, {
+          type: 'bar',
+          data: {
+            labels: months,
+            datasets: [
+              {
+                label: 'Proyectado',
+                data: arrProy,
+                backgroundColor: isDark ? '#64748b' : '#94a3b8',
+                borderRadius: 4,
+                barPercentage: 0.78,
+                categoryPercentage: 0.78
+              },
+              {
+                label: 'Facturado',
+                data: arrFact,
+                backgroundColor: '#06b6d4',
+                borderRadius: 4,
+                barPercentage: 0.78,
+                categoryPercentage: 0.78
+              },
+              {
+                label: 'Gastos',
+                data: arrGast,
+                backgroundColor: '#ec4899',
+                borderRadius: 4,
+                barPercentage: 0.78,
+                categoryPercentage: 0.78
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: tooltipBg,
+                borderColor: tooltipBorder,
+                borderWidth: 1,
+                padding: 10,
+                cornerRadius: 8,
+                callbacks: {
+                  label: (ctx) => `${ctx.dataset.label}: ${formatCOP(ctx.raw)}`
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { color: textColor, font: { size: 10 } }
+              },
+              y: {
+                grid: { color: gridColor },
+                ticks: {
+                  color: textColor,
+                  font: { size: 10 },
+                  callback: (val) => formatCompactCOP(val)
+                }
+              }
+            }
+          }
+        });
+
+        // =====================================================================
+        // GRÁFICA 2: UTILIDAD NETA Y MARGEN (%) CON ETIQUETAS DIRECTAS
+        // =====================================================================
+        if (profitChartInstance) profitChartInstance.destroy();
+        const ctxProfit = document.getElementById('profitChart').getContext('2d');
+
+        const profitBarGradient = ctxProfit.createLinearGradient(0, 0, 0, 220);
+        profitBarGradient.addColorStop(0, '#2563eb');
+        profitBarGradient.addColorStop(1, '#38bdf8');
+
+        const profitLabelsPlugin = {
+          id: 'profitLabelsPlugin',
+          afterDatasetsDraw(chart) {
+            const { ctx } = chart;
+            ctx.save();
+            ctx.textAlign = 'center';
+
+            const barMeta = chart.getDatasetMeta(1);
+            const barData = chart.data.datasets[1].data;
+            ctx.font = '700 9.5px Inter, sans-serif';
+            ctx.fillStyle = '#ffffff';
+            barMeta.data.forEach((bar, index) => {
+              const val = barData[index];
+              const barHeight = Math.abs(bar.base - bar.y);
+              if (barHeight > 18 && val !== 0) {
+                const yPos = val >= 0 ? bar.y + 14 : bar.y - 6;
+                ctx.fillText(formatCompactCOP(val), bar.x, yPos);
+              }
+            });
+
+            const lineMeta = chart.getDatasetMeta(0);
+            const lineData = chart.data.datasets[0].data;
+            ctx.font = '600 9.5px Inter, sans-serif';
+            ctx.fillStyle = isDark ? '#e2e8f0' : '#0f172a';
+            lineMeta.data.forEach((pt, index) => {
+              const pct = lineData[index];
+              if (arrFact[index] > 0 || pct !== 0) {
+                ctx.fillText(`${pct}%`, pt.x, pt.y - 9);
+              }
+            });
+
+            ctx.restore();
+          }
+        };
+
+        const maxUtil = Math.max(...arrUtil, 1);
+        const minUtil = Math.min(...arrUtil, 0);
+        const maxMarginAxis = Math.max(65, Math.ceil((Math.max(...arrMargin, 0) + 10) / 10) * 10);
+        const minMarginAxis = Math.min(0, Math.floor((Math.min(...arrMargin, 0) - 5) / 10) * 10);
+
+        profitChartInstance = new Chart(ctxProfit, {
+          type: 'bar',
+          data: {
+            labels: months,
+            datasets: [
+              {
+                type: 'line',
+                label: 'Margen (%)',
+                data: arrMargin,
+                yAxisID: 'yMargin',
+                borderColor: '#f59e0b',
+                backgroundColor: '#fbbf24',
+                pointBackgroundColor: '#fbbf24',
+                pointBorderColor: '#f59e0b',
+                pointBorderWidth: 1.5,
+                borderWidth: 2.2,
+                tension: 0.35,
+                pointRadius: 3.5,
+                pointHoverRadius: 5.5,
+                order: 1
+              },
+              {
+                type: 'bar',
+                label: 'Utilidad Neta',
+                data: arrUtil,
+                yAxisID: 'yValue',
+                backgroundColor: profitBarGradient,
+                hoverBackgroundColor: '#3b82f6',
+                borderRadius: 4,
+                barPercentage: 0.74,
+                categoryPercentage: 0.85,
+                order: 2
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { top: 20 } },
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: tooltipBg,
+                borderColor: tooltipBorder,
+                borderWidth: 1,
+                padding: 10,
+                cornerRadius: 8,
+                callbacks: {
+                  label: (ctx) => {
+                    if (ctx.dataset.yAxisID === 'yMargin') {
+                      return `Margen Neto: ${ctx.raw}%`;
+                    }
+                    return `Utilidad Neta: ${formatCOP(ctx.raw)}`;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { color: textColor, font: { size: 10 } }
+              },
+              yValue: {
+                display: false,
+                min: minUtil < 0 ? minUtil * 1.2 : 0,
+                max: maxUtil * 1.65
+              },
+              yMargin: {
+                position: 'right',
+                min: minMarginAxis,
+                max: maxMarginAxis,
+                grid: { color: gridColor },
+                ticks: {
+                  stepSize: 20,
+                  color: textColor,
+                  font: { size: 10 },
+                  callback: (val) => `${val}%`
+                }
+              }
+            }
+          },
+          plugins: [profitLabelsPlugin]
+        });
+
+        // =====================================================================
+        // GRÁFICA 3: DONA PREVENTIVO VS CORRECTIVO
+        // =====================================================================
+        if (typeChartInstance) typeChartInstance.destroy();
+        const ctx2 = document.getElementById('typeChart').getContext('2d');
+        const hasDonutData = totalServices > 0;
+        typeChartInstance = new Chart(ctx2, {
+          type: 'doughnut',
+          data: {
+            labels: hasDonutData ? ['Mantenimiento Preventivo', 'Mantenimiento Correctivo'] : ['Sin facturación en el periodo'],
+            datasets: [
+              {
+                data: hasDonutData ? [totalPrev, totalCorr] : [1],
+                backgroundColor: hasDonutData ? ['#06b6d4', '#f97316'] : [isDark ? '#1e293b' : '#e2e8f0'],
+                borderWidth: 0,
+                hoverOffset: hasDonutData ? 5 : 0
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '74%',
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                enabled: hasDonutData,
+                backgroundColor: tooltipBg,
+                borderColor: tooltipBorder,
+                borderWidth: 1,
+                padding: 9,
+                cornerRadius: 8,
+                callbacks: {
+                  label: (ctx) => {
+                    const pct = totalServices > 0 ? ((ctx.raw / totalServices) * 100).toFixed(1) : '0.0';
+                    return ` ${formatCOP(ctx.raw)} (${pct}%)`;
+                  }
+                }
+              }
+            }
+          }
+        });
+
+        // =====================================================================
+        // SECCIÓN 3: TABLA DE RENTABILIDAD POR CENTRO DE COSTO (CLIENTES)
+        // =====================================================================
+        const tbody = document.getElementById('clientTableBody');
+        const tfoot = document.getElementById('clientTableFoot');
+
+        let portFact = 0;
+        let portGast = 0;
+
+        const getStatusConfig = (margin) => {
+          if (margin >= 60) {
+            return {
+              label: 'Excelente',
+              pillClass: 'bg-emerald-500/20 text-emerald-700 dark:text-[#34d399] border border-emerald-400/50',
+              barColor: '#10b981'
+            };
+          }
+          if (margin >= 50) {
+            return {
+              label: 'Alto',
+              pillClass: 'bg-teal-500/15 text-teal-700 dark:text-[#2dd4bf] border border-teal-500/35',
+              barColor: '#14b8a6'
+            };
+          }
+          if (margin > 30) {
+            return {
+              label: 'Bueno',
+              pillClass: 'bg-cyan-500/15 text-cyan-700 dark:text-[#22d3ee] border border-cyan-500/35',
+              barColor: '#06b6d4'
+            };
+          }
+          if (margin >= 20) {
+            return {
+              label: 'Estable',
+              pillClass: 'bg-amber-500/15 text-amber-700 dark:text-[#fbbf24] border border-amber-500/35',
+              barColor: '#f59e0b'
+            };
+          }
+          if (margin >= 10) {
+            return {
+              label: 'Crítico',
+              pillClass: 'bg-orange-500/15 text-orange-700 dark:text-[#fb923c] border border-orange-500/35',
+              barColor: '#f97316'
+            };
+          }
+          if (margin >= 0) {
+            return {
+              label: 'Muy Crítico',
+              pillClass: 'bg-pink-500/15 text-pink-700 dark:text-[#f472b6] border border-pink-500/35',
+              barColor: '#ec4899'
+            };
+          }
+          return {
+            label: 'Pérdida',
+            pillClass: 'bg-red-500/20 text-red-700 dark:text-[#f87171] border border-red-500/50',
+            barColor: '#ef4444'
+          };
+        };
+
+        if (clientFilter !== 'ALL' && !clientTotals.has(clientFilter)) {
+          ensureClientBucket(clientFilter);
+        }
+
+        const activeClientEntries = [...clientTotals.entries()]
+          .filter(([cName, vals]) => vals.facturado > 0 || vals.gastos > 0 || cName === clientFilter)
+          .sort((a, b) => b[1].facturado - a[1].facturado || a[0].localeCompare(b[0], 'es-CO'));
+
+        let rowsHtml = '';
+        if (!activeClientEntries.length) {
+          rowsHtml = `
+            <tr>
+              <td colspan="6" class="py-6 px-3 text-center text-slate-400 dark:text-slate-500">
+                No hay facturación ni costos registrados para el periodo seleccionado.
+              </td>
+            </tr>
+          `;
+        } else {
+          activeClientEntries.forEach(([c, vals]) => {
+            const fact = vals.facturado;
+            const gast = vals.gastos;
+            const util = fact - gast;
+            const margin = fact > 0 ? (util / fact) * 100 : (gast > 0 ? -100 : 0);
+
+            portFact += fact;
+            portGast += gast;
+
+            const status = getStatusConfig(margin);
+            const barWidth = margin <= 0 ? 4 : Math.max(8, Math.min(100, Math.round((margin / 75) * 100)));
+            const isSelected = clientFilter === c;
+
+            rowsHtml += `
+              <tr class="${isSelected ? 'bg-cyan-50/80 dark:bg-cyan-950/40 ring-1 ring-inset ring-cyan-500/40' : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'} transition-colors">
+                <td class="py-2 px-3 font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap">${escHtml(c)}</td>
+                <td class="py-2 px-3 text-right font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap" title="${formatCOP(fact)}">${formatCompactCOP(fact)}</td>
+                <td class="py-2 px-3 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap" title="${formatCOP(gast)}">${formatCompactCOP(gast)}</td>
+                <td class="py-2 px-3 text-right font-semibold text-slate-900 dark:text-white whitespace-nowrap">${margin.toFixed(1)}%</td>
+                <td class="py-2 px-3 text-center whitespace-nowrap">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${status.pillClass}">
+                    ${status.label}
+                  </span>
+                </td>
+                <td class="py-2 px-3">
+                  <div class="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                    <div class="h-1.5 rounded-full transition-all duration-500" style="width: ${barWidth}%; background-color: ${status.barColor};"></div>
+                  </div>
+                </td>
+              </tr>
+            `;
+          });
+        }
+
+        tbody.innerHTML = rowsHtml;
+
+        const portUtil = portFact - portGast;
+        const portMargin = portFact > 0 ? (portUtil / portFact) * 100 : (portGast > 0 ? -100 : 0);
+        const portStatus = getStatusConfig(portMargin);
+
+        tfoot.innerHTML = `
+          <tr>
+            <td class="py-2.5 px-3 text-slate-900 dark:text-white whitespace-nowrap">Total Portafolio</td>
+            <td class="py-2.5 px-3 text-right text-slate-900 dark:text-white whitespace-nowrap" title="${formatCOP(portFact)}">${formatCompactCOP(portFact)}</td>
+            <td class="py-2.5 px-3 text-right text-slate-900 dark:text-white whitespace-nowrap" title="${formatCOP(portGast)}">${formatCompactCOP(portGast)}</td>
+            <td class="py-2.5 px-3 text-right text-slate-900 dark:text-white whitespace-nowrap">${portMargin.toFixed(1)}%</td>
+            <td class="py-2.5 px-3 text-center whitespace-nowrap">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${portStatus.pillClass}">
+                ${portStatus.label}
+              </span>
+            </td>
+            <td class="py-2.5 px-3"></td>
+          </tr>
+        `;
+      } catch (err) {
+        console.error('Error actualizando el dashboard:', err);
+      }
+    }
+
+    // =========================================================================
+    // 4. EVENTOS DE INTERFAZ Y CARGA INICIAL
+    // =========================================================================
+    document.getElementById('filterYear').addEventListener('change', updateDashboard);
+    document.getElementById('filterMonth').addEventListener('change', updateDashboard);
+    document.getElementById('filterClient').addEventListener('change', updateDashboard);
+
+    document.getElementById('resetFilters').addEventListener('click', () => {
+      populateDynamicFilters();
+      document.getElementById('filterMonth').value = 'ALL';
+      document.getElementById('filterClient').value = 'ALL';
+      updateDashboard();
+    });
+
+    document.getElementById('syncBadgeBtn').addEventListener('click', () => {
+      loadSupabaseData();
+    });
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+      updateDashboard();
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      updateDashboard();
+      loadSupabaseData();
+    });
+  </script>
+</body>
+</html>
