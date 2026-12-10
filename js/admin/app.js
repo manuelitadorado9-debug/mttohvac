@@ -1090,7 +1090,7 @@ async function authPedirNuevaClave() {
             let order = workOrders.find(o => o.id === orderId);
             if (!order) return;
             if (billingRoutineType(order) === 'REVISION') return showToast('Las revisiones no se facturan.', 'error');
-            if (order._hvacSummaryOnly && typeof hvacEnsureFullOrder === 'function') order = await hvacEnsureFullOrder(orderId);
+            if ((order._hvacSummaryOnly || order._hvacDetailStale) && typeof hvacEnsureFullOrder === 'function') order = await hvacEnsureFullOrder(orderId);
             if (!order) return showToast('No se pudo cargar el detalle de la orden.', 'error');
 
             // Regla estricta: no se factura la matriz si alguna parte -P# no está Completada
@@ -1704,7 +1704,7 @@ async function authPedirNuevaClave() {
         }
         async function cloudSaveOrder(order, opts) {
             let target = order;
-            if (target && target._hvacSummaryOnly && typeof hvacEnsureFullOrder === 'function') {
+            if (target && (target._hvacSummaryOnly || target._hvacDetailStale) && typeof hvacEnsureFullOrder === 'function') {
                 target = await hvacEnsureFullOrder(target.id);
             }
             if (!target) return null;
@@ -2014,14 +2014,14 @@ async function authPedirNuevaClave() {
         const cloudTableInFlight = Object.create(null);  // evita dos descargas simultáneas de la misma tabla
         const CLOUD_TABLE_TTL = 5 * 60 * 1000;            // 5 min; la recarga manual sigue forzando sincronización
         const CLOUD_SECTION_CONFIG = {
-            'admin-dashboard': { tables: ['hvac_orders'], state: ['HVAC_PROJECTIONS_BACKUP', HVAC_PERIOD_ALERTS_HIDDEN_KEY] },
+            'admin-dashboard': { tables: ['hvac_orders'], state: ['HVAC_PROJECTIONS_BACKUP', 'HVAC_FORMS_CONFIG_BACKUP', HVAC_PERIOD_ALERTS_HIDDEN_KEY] },
             'admin-clients': { tables: ['hvac_clients'], state: [] },
             'admin-users': { tables: ['hvac_users'], state: [] },
             'admin-planning': { tables: ['hvac_orders', 'hvac_clients'], state: ['HVAC_PROJECTIONS_BACKUP'] }, // los equipos se piden por cliente al programar
             'admin-staff-prog': { tables: ['hvac_users', 'hvac_clients', 'hvac_orders'], state: [] },
             'admin-agenda': { tables: [], state: ['HVAC_AGENDA_BACKUP'] },
             'admin-caja': { tables: ['hvac_clients'], state: ['HVAC_CAJA_BACKUP', 'HVAC_LEGALIZATIONS_BACKUP'] },
-            'admin-history': { tables: ['hvac_clients'], state: [], historyPage: true },      // órdenes: solo las más recientes, por páginas
+            'admin-history': { tables: ['hvac_clients'], state: ['HVAC_FORMS_CONFIG_BACKUP'], historyPage: true },      // órdenes: solo las más recientes, por páginas
             'admin-equipment': { tables: ['hvac_clients'], state: ['HVAC_FORMS_CONFIG_BACKUP'], equipmentsProgressive: true }, // equipos: por páginas
             'admin-billing': { tables: ['hvac_orders', 'hvac_clients'], state: ['HVAC_MANUAL_INVOICES_BACKUP', HVAC_UI_SETTINGS_KEY] }, // facturas históricas y política compartida
             'admin-transports': { tables: ['hvac_users', 'hvac_clients'], state: [] },     // transportes (datos en Supabase ops_*)
@@ -2481,12 +2481,22 @@ async function authPedirNuevaClave() {
             let current = workOrders.find(o => String(o && o.id) === key);
             if (!current) return null;
             if (current._hvacSummaryOnly !== true && !navigator.onLine) return current;   // sin red se usa lo local
-            // Copia local "completa" pero SIN ejecuciones (p. ej. un resto vacío): se vuelve a pedir a la nube (máx. 1 vez por minuto).
-            const hvacLocalEmpty = current._hvacSummaryOnly !== true && !Object.keys(current.executions || {}).length && (!Number(current._hvacDetailFetchedAt || 0) || Date.now() - Number(current._hvacDetailFetchedAt) > 60000);
-            if (current._hvacSummaryOnly !== true && !hvacLocalEmpty && !current._hvacDetailStale) {
-                // Ya hay detalle en memoria. Dentro del TTL (o sin red, o con cambios locales pendientes) se reutiliza.
+            // Detectar si la tabla ya sabe por hvacProgressCache que en la nube hay más avance que en el detalle local:
+            let lagsLiveCache = false;
+            try {
+                const pc = hvacProgressCache.get(key);
+                if (pc && pc.ok && current._hvacSummaryOnly !== true) {
+                    const localDone = hvacOrderProgress(current).done;
+                    const localStarted = Object.values(current.executions || {}).filter(ex => ex && typeof ex === 'object' && (ex.timestamp || ex.status || ex.partial)).length;
+                    if (Number(pc.done || 0) !== localDone || Number(pc.started || 0) > localStarted) lagsLiveCache = true;
+                }
+            } catch (_) {}
+            // Copia local "completa" pero SIN ejecuciones (p. ej. creada en este navegador y ejecutada por técnicos): se vuelve a pedir a la nube.
+            const hvacLocalEmpty = current._hvacSummaryOnly !== true && !Object.keys(current.executions || {}).length && (!Number(current._hvacDetailFetchedAt || 0) || Date.now() - Number(current._hvacDetailFetchedAt) > 15000);
+            if (current._hvacSummaryOnly !== true && !hvacLocalEmpty && !current._hvacDetailStale && !lagsLiveCache) {
+                // Ya hay detalle en memoria. Dentro del TTL (o sin red, o con cambios locales pendientes) se reutiliza solo si sí fue descargado recientemente.
                 const fetchedAt = Number(current._hvacDetailFetchedAt || 0);
-                if (!fetchedAt || Date.now() - fetchedAt < CLOUD_TABLE_TTL || !navigator.onLine) return current;
+                if (!navigator.onLine || (fetchedAt > 0 && Date.now() - fetchedAt < CLOUD_TABLE_TTL)) return current;
                 let pending = false;
                 try { pending = cloudOutboxRead().some(e => e && e.table === 'hvac_orders' && String(e.id) === cloudCleanId(key)); } catch (_) {}
                 if (pending) return current;
@@ -2534,6 +2544,11 @@ async function authPedirNuevaClave() {
                 full._hvacDetailUpdatedAt = String(payload.updatedAt || '');
                 const idx = workOrders.findIndex(o => String(o && o.id) === key);
                 if (idx >= 0) workOrders[idx] = full; else workOrders.push(full);
+                try {
+                    const p = hvacOrderProgress(full);
+                    const started = Object.values(full.executions || {}).filter(ex => ex && typeof ex === 'object' && (ex.timestamp || ex.status || ex.partial)).length;
+                    hvacProgressCache.set(key, { at: Date.now(), ok: true, total: p.total, done: p.done, started, source: 'full_order' });
+                } catch (_) {}
                 return full;
             })();
             hvacOrderDetailInFlight[key] = task;
@@ -6524,9 +6539,18 @@ async function authPedirNuevaClave() {
             currentExecOrderId = orderId;
             let order = workOrders.find(o => String(o.id) === String(orderId));
             if (!order) return;
-            if (order._hvacSummaryOnly && typeof hvacEnsureFullOrder === 'function') {
-                order = await hvacEnsureFullOrder(orderId);
-                if (!order) { showToast('No se pudo cargar el detalle de la orden. Revisa la conexión e inténtalo de nuevo.', 'error'); return; }
+            if (typeof loadCloudStateKeys === 'function' && navigator.onLine) {
+                try { await loadCloudStateKeys(['HVAC_FORMS_CONFIG_BACKUP'], false); } catch (_) {}
+                const localForms = readLocalBackup('HVAC_FORMS_CONFIG_BACKUP', equipmentFormsConfig);
+                if (localForms && typeof localForms === 'object' && !Array.isArray(localForms)) equipmentFormsConfig = localForms;
+            }
+            if (typeof hvacEnsureFullOrder === 'function') {
+                const full = await hvacEnsureFullOrder(orderId);
+                if (!full && order._hvacSummaryOnly) {
+                    showToast('No se pudo cargar el detalle de la orden. Revisa la conexión e inténtalo de nuevo.', 'error');
+                    return;
+                }
+                if (full) order = full;
             }
 
             document.getElementById('order-hub-modal-backdrop').classList.remove('hidden');
@@ -6543,6 +6567,12 @@ async function authPedirNuevaClave() {
                 if (String(currentExecOrderId) !== String(orderId)) return;
             }
             renderOrderHubEquipments(order);
+            try {
+                const p = hvacOrderProgress(order);
+                const started = Object.values(order.executions || {}).filter(ex => ex && typeof ex === 'object' && (ex.timestamp || ex.status || ex.partial)).length;
+                hvacProgressCache.set(String(order.id), { at: Date.now(), ok: true, total: p.total, done: p.done, started, source: 'full_order' });
+                if (typeof hvacHistoryVisible === 'function' && hvacHistoryVisible()) renderHistoryModule();
+            } catch (_) {}
         }
 
         function closeOrderHubModal() {
@@ -8776,7 +8806,7 @@ async function authPedirNuevaClave() {
             try {
             let order = workOrders.find(o => String(o.id) === String(orderId));
             if (!order) return showToast('No se encontró la orden seleccionada.', 'error');
-            if (order._hvacSummaryOnly && typeof hvacEnsureFullOrder === 'function') order = await hvacEnsureFullOrder(orderId);
+            if ((order._hvacSummaryOnly || order._hvacDetailStale) && typeof hvacEnsureFullOrder === 'function') order = await hvacEnsureFullOrder(orderId);
             if (!order) return showToast('No se pudo cargar el detalle de la orden.', 'error');
 
             if (hvacIsMatrixOrder(order)) {
@@ -9072,7 +9102,7 @@ async function authPedirNuevaClave() {
             let order = workOrders.find(o => o.id === orderId);
             if (!order) return;
             if (billingRoutineType(order) === 'REVISION') return showToast('Las revisiones no se facturan.', 'error');
-            if (order._hvacSummaryOnly && typeof hvacEnsureFullOrder === 'function') order = await hvacEnsureFullOrder(orderId);
+            if ((order._hvacSummaryOnly || order._hvacDetailStale) && typeof hvacEnsureFullOrder === 'function') order = await hvacEnsureFullOrder(orderId);
             if (!order) return showToast('No se pudo cargar el detalle de la orden.', 'error');
             const inv = hvacMatrixHolder(order).invoice || {};
             const projInv = hvacProjForOrder(order.id);
