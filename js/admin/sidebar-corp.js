@@ -1,11 +1,19 @@
 (function () {
     'use strict';
 
-    /* Emblema principal HVAC: turbina/cristal técnico de ingeniería (nítido, serio y distintivo) */
-    const BRAND_SVG = '<svg class="corp-brand-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
-        '<circle cx="12" cy="12" r="3.2" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="2"/>' +
-        '<path d="M12 2.5v6.3M12 15.2v6.3M3.77 7.25l5.46 3.15M14.77 13.6l5.46 3.15M20.23 7.25l-5.46 3.15M9.23 13.6l-5.46 3.15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
-        '<path d="M9.8 4.2 12 6.2l2.2-2M14.2 19.8 12 17.8l-2.2 2M4.1 10.1l2.8.5-.9-2.7M19.9 13.9l-2.8-.5.9 2.7M17.1 8l-.9 2.7 2.8-.5M6.9 16l.9-2.7-2.8.5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>' +
+    /* Emblema principal HVAC: turbina circular en azul eléctrico y cian (membrete corporativo) */
+    const BRAND_SVG = '<svg class="corp-brand-svg" viewBox="0 0 32 32" fill="none" aria-hidden="true">' +
+        '<circle cx="16" cy="16" r="12.2" stroke="currentColor" stroke-width="2.1"/>' +
+        '<g>' +
+        '<path d="M16 13.6 C17.6 11.4 19.8 9.2 18.6 6.4 C17.4 5.7 15.6 6.3 14.9 7.8 C14.1 9.5 14.6 11.8 15.2 13.7 Z" fill="currentColor" transform="rotate(0.0 16 16)"/>' +
+        '<path d="M16 13.6 C17.6 11.4 19.8 9.2 18.6 6.4 C17.4 5.7 15.6 6.3 14.9 7.8 C14.1 9.5 14.6 11.8 15.2 13.7 Z" fill="currentColor" transform="rotate(51.43 16 16)"/>' +
+        '<path d="M16 13.6 C17.6 11.4 19.8 9.2 18.6 6.4 C17.4 5.7 15.6 6.3 14.9 7.8 C14.1 9.5 14.6 11.8 15.2 13.7 Z" fill="currentColor" transform="rotate(102.86 16 16)"/>' +
+        '<path d="M16 13.6 C17.6 11.4 19.8 9.2 18.6 6.4 C17.4 5.7 15.6 6.3 14.9 7.8 C14.1 9.5 14.6 11.8 15.2 13.7 Z" fill="currentColor" transform="rotate(154.29 16 16)"/>' +
+        '<path d="M16 13.6 C17.6 11.4 19.8 9.2 18.6 6.4 C17.4 5.7 15.6 6.3 14.9 7.8 C14.1 9.5 14.6 11.8 15.2 13.7 Z" fill="currentColor" transform="rotate(205.71 16 16)"/>' +
+        '<path d="M16 13.6 C17.6 11.4 19.8 9.2 18.6 6.4 C17.4 5.7 15.6 6.3 14.9 7.8 C14.1 9.5 14.6 11.8 15.2 13.7 Z" fill="currentColor" transform="rotate(257.14 16 16)"/>' +
+        '<path d="M16 13.6 C17.6 11.4 19.8 9.2 18.6 6.4 C17.4 5.7 15.6 6.3 14.9 7.8 C14.1 9.5 14.6 11.8 15.2 13.7 Z" fill="currentColor" transform="rotate(308.57 16 16)"/>' +
+        '</g>' +
+        '<circle cx="16" cy="16" r="2.4" fill="currentColor"/>' +
         '</svg>';
 
     /* Iconografía corporativa con relleno tonal sutil (.corp-tone) + trazo nítido 1.9px:

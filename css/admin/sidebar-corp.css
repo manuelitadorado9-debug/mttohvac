@@ -1,7 +1,7 @@
 /* =========================================================================
-   HVAC GMAO · Barra lateral corporativa v3 (68px -> 278px flotante)
+   HVAC · Barra lateral corporativa v4 (68px -> 278px flotante)
    - Iconos nítidos de alto contraste con volumen sutil (estilo SaaS empresarial).
-   - Emblema principal superior satinado en turquesa corporativo con turbina HVAC.
+   - Emblema principal superior azul eléctrico con turbina cian + paleta azul marino integrada al panel.
    - Apertura automática al pasar el cursor y efectos reactivos (solo en Web).
    - Móvil / Tablet (< 1024px) intacto sin efectos de cursor.
    ========================================================================= */
@@ -9,16 +9,18 @@
 :root {
   --corp-rail-w: 68px;
   --corp-rail-exp: 278px;
-  --corp-bg: #0b1324;
-  --corp-bg-grad: linear-gradient(180deg, #0d172a 0%, #0a1222 100%);
-  --corp-surface: #152238;
-  --corp-border: rgba(255, 255, 255, 0.09);
+  --corp-bg: #0b1633;
+  --corp-bg-grad: linear-gradient(180deg, #0b1633 0%, #0e1e42 52%, #09132b 100%);
+  --corp-surface: #14274f;
+  --corp-border: rgba(148, 184, 235, 0.14);
   --corp-text: #cbd5e1;
   --corp-ico: #dbeafe;
   --corp-text-hover: #ffffff;
   --corp-accent: #14b8a6;
   --corp-accent-bright: #2dd4bf;
-  --corp-accent-bg: rgba(20, 184, 166, 0.14);
+  --corp-accent-bg: rgba(20, 184, 166, 0.16);
+  --corp-brand-grad: linear-gradient(145deg, #3378ff 0%, #1f60f0 55%, #1649c8 100%);
+  --corp-brand-cyan: #52e5ff;
   --corp-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -56,19 +58,19 @@
   overflow: visible !important;
 }
 
-/* Emblema principal atractivo y corporativo (satinado, nítido, sin verse genérico) */
+/* Emblema principal corporativo: cuadrado azul eléctrico con turbina cian */
 #sidebar-drawer .rail-logo {
   flex: 0 0 40px !important;
   width: 40px !important;
   height: 40px !important;
   margin: 0 !important;
   border-radius: 11px !important;
-  background: linear-gradient(145deg, #14b8a6 0%, #0d9488 55%, #0f766e 100%) !important;
-  border: 1px solid rgba(94, 234, 212, 0.38) !important;
+  background: var(--corp-brand-grad) !important;
+  border: 1px solid rgba(125, 185, 255, 0.42) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    0 6px 16px -6px rgba(20, 184, 166, 0.55) !important;
-  color: #ffffff !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 6px 18px -5px rgba(37, 99, 235, 0.62) !important;
+  color: var(--corp-brand-cyan) !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -79,20 +81,21 @@
     filter 0.24s ease;
 }
 #sidebar-drawer .rail-logo .corp-brand-svg {
-  width: 22px;
-  height: 22px;
-  transition: transform 0.5s var(--corp-ease);
+  width: 28px;
+  height: 28px;
+  filter: drop-shadow(0 0 4px rgba(82, 229, 255, 0.32));
+  transition: transform 0.55s var(--corp-ease);
 }
 
 #sidebar-drawer .rail-brand h3 {
-  font-size: 0.75rem !important;
+  font-size: 0.78rem !important;
   font-weight: 800 !important;
-  letter-spacing: 0.045em !important;
+  letter-spacing: 0.04em !important;
   color: #ffffff !important;
   white-space: nowrap !important;
   overflow: visible !important;
   text-overflow: clip !important;
-  line-height: 1.2 !important;
+  line-height: 1.15 !important;
   margin: 0 !important;
 }
 
@@ -123,7 +126,7 @@
   font-size: 0.62rem !important;
   font-weight: 800 !important;
   letter-spacing: 0.12em !important;
-  color: #64748b !important;
+  color: #7c93b8 !important;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -168,8 +171,8 @@
   width: 30px !important;
   height: 30px !important;
   border-radius: 8px !important;
-  background: rgba(255, 255, 255, 0.055) !important;
-  border: 1px solid rgba(255, 255, 255, 0.075) !important;
+  background: rgba(148, 184, 235, 0.08) !important;
+  border: 1px solid rgba(148, 184, 235, 0.13) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
   color: var(--corp-ico) !important;
   display: inline-flex !important;
@@ -291,7 +294,7 @@
   margin: 0 !important;
   padding: 10px 12px max(10px, var(--safe-b)) !important;
   border-radius: 0 !important;
-  background: rgba(0, 0, 0, 0.22) !important;
+  background: rgba(6, 13, 30, 0.34) !important;
   border: 0 !important;
   border-top: 1px solid var(--corp-border) !important;
   display: flex !important;
@@ -433,8 +436,8 @@
       filter: brightness(1.08);
       transform: scale(1.05);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.4),
-        0 10px 22px -6px rgba(20, 184, 166, 0.7) !important;
+        inset 0 1px 0 rgba(255, 255, 255, 0.45),
+        0 10px 24px -6px rgba(37, 99, 235, 0.78) !important;
     }
     #sidebar-drawer .rail-logo:hover .corp-brand-svg {
       transform: rotate(60deg);
