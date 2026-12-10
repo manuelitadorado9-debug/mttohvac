@@ -390,7 +390,7 @@
     let inner = `<div class="title"><small>${esc(type.coverSmall)}</small><h1>${esc(clientName)} · ${esc(month)}</h1><p>${esc(type.coverText)}</p></div>
       <div class="kpis" style="grid-template-columns:1fr"><div class="k"><b>${items.length}</b><span>EQUIPOS ATENDIDOS</span></div></div>
       ${section('DATOS GENERALES DE LA ORDEN', `<div class="g">${cell('ORDEN', order.id)}${cell('CLIENTE / SEDE', clientName)}${cell('ZONA / PISO', zoneLabel(order, null))}${cell('MES DE EJECUCIÓN', month)}${cell('TÉCNICO ENCARGADO', technician, 'border:0')}${cell('TIPO DE INTERVENCIÓN', type.interventionLabel, 'border:0')}</div>`)}
-      ${section('RESUMEN DE EQUIPOS INTERVENIDOS', `<table class="t"><tr><th>CÓDIGO</th><th>EQUIPO</th><th>TIPO</th><th>MODELO</th></tr>${eqRows || '<tr><td colspan="4">No hay equipos asociados a esta orden.</td></tr>'}</table>`)}`;
+      <div data-cover-block="equip">${section('RESUMEN DE EQUIPOS INTERVENIDOS', `<table class="t" data-cover-equip-table="1"><thead><tr><th>CÓDIGO</th><th>EQUIPO</th><th>TIPO</th><th>MODELO</th></tr></thead><tbody>${eqRows || '<tr><td colspan="4">No hay equipos asociados a esta orden.</td></tr>'}</tbody></table>`)}</div>`;
 
     if (typeKey === 'PREVENTIVO') {
       // Labores ejecutadas agrupadas por TIPO de equipo (un solo tipo = una sola línea)
@@ -408,7 +408,7 @@
         `<li><b>${esc(label)} (${g.count} equipo${g.count === 1 ? '' : 's'}):</b> ${esc([...g.tasks].join(', ').toLowerCase())}.</li>`);
       if (measured) lis.push(`<li><b>Mediciones:</b> parámetros técnicos registrados en ${measured} equipo(s).</li>`);
       if (!lis.length) lis.push('<li>No hay labores marcadas como realizadas en esta orden.</li>');
-      inner += section('ACTIVIDADES REALIZADAS', `<ul>${lis.join('')}</ul>`);
+      inner += `<div data-cover-block="activities">${section('ACTIVIDADES REALIZADAS', `<ul>${lis.join('')}</ul>`)}</div>`;
     }
     return pageHtml(order, inner, 'cover');
   }
@@ -497,9 +497,14 @@
     const pages = [buildCoverPage(order, typeKey, type, items)];
     items.forEach((item, index) => pages.push(buildEquipmentPage(order, typeKey, type, item, index, jobs)));
     pages.push(buildClosePage(order, typeKey, type, items, opts.aiRecommendations || [], opts.aiRecommendationError || ''));
+    const coverJob = {
+      head: headHtml(order),
+      foot: footHtml(),
+      tableHead: '<tr><th>CÓDIGO</th><th>EQUIPO</th><th>TIPO</th><th>MODELO</th></tr>'
+    };
     const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
       <title>${esc(order.id || 'Orden')} · ${esc(typeKey)}</title><style>${REPORT_CSS}</style></head><body>${pages.join('')}</body></html>`;
-    return { html, jobs };
+    return { html, jobs, coverJob };
   }
 
   /* ---------- Fotos: un grupo nunca se corta entre dos páginas ---------- */
@@ -557,6 +562,119 @@
       setPhotoHeight(slot, h);
     }
     return true;
+  }
+
+  /* ---------- Portada inteligente: compacta si falta poco, divide en páginas limpias si hay muchos equipos ---------- */
+  const COVER_EXTEND_MAX_PX = 140; // ~5 líneas/filas de tolerancia para evitar 2da página casi vacía
+
+  function createCoverContPage(doc, afterEl, coverJob, withTable) {
+    const sec = doc.createElement('section');
+    sec.className = 'page cover cover-cont';
+    const tablePart = withTable
+      ? `<div data-cover-block="equip">${section('RESUMEN DE EQUIPOS INTERVENIDOS (CONTINUACIÓN)', `<table class="t" data-cover-equip-table="1"><thead>${coverJob.tableHead}</thead><tbody></tbody></table>`)}</div>`
+      : '';
+    sec.innerHTML = `${coverJob.head}${tablePart}${coverJob.foot}`;
+    afterEl.after(sec);
+    return sec;
+  }
+
+  function insertBeforeFooter(pageEl, node) {
+    const foot = pageEl.querySelector('.fi');
+    if (foot) pageEl.insertBefore(node, foot);
+    else pageEl.appendChild(node);
+  }
+
+  function paginateCover(doc, coverJob) {
+    if (!coverJob) return;
+    const cover = doc.querySelector('.page.cover');
+    if (!cover) return;
+
+    // 1) Si ya cabe en 1 página a tamaño normal, no tocar nada.
+    if (cover.offsetHeight <= PAGE_LIMIT_PX) return;
+
+    // 2) Regla anti-huérfanas: si con ajuste compacto cabe en 1 página (o solo excede <= ~5 líneas),
+    //    mantener todo en una sola página sin crear una 2da página casi vacía.
+    cover.classList.add('cover-tight');
+    if (cover.offsetHeight <= PAGE_LIMIT_PX + COVER_EXTEND_MAX_PX) return;
+
+    // 3) Se necesita dividir: volver a tamaño normal (100%) para que no se deforme ni se encoja.
+    cover.classList.remove('cover-tight');
+
+    const equipBlock = cover.querySelector('[data-cover-block="equip"]');
+    const firstTbody = equipBlock && equipBlock.querySelector('tbody');
+    const actBlock = cover.querySelector('[data-cover-block="activities"]');
+
+    if (!firstTbody) {
+      if (actBlock) {
+        actBlock.remove();
+        const cont = createCoverContPage(doc, cover, coverJob, false);
+        insertBeforeFooter(cont, actBlock);
+      }
+      return;
+    }
+
+    const allRows = [...firstTbody.querySelectorAll('tr')];
+    if (actBlock) actBlock.remove();
+
+    // Llenar la página 1 con tantas filas como quepan a escala 100% (<= PAGE_LIMIT_PX)
+    firstTbody.innerHTML = '';
+    let idx = 0;
+    while (idx < allRows.length) {
+      firstTbody.appendChild(allRows[idx]);
+      if (cover.offsetHeight > PAGE_LIMIT_PX && firstTbody.children.length > 1) {
+        allRows[idx].remove();
+        break;
+      }
+      idx++;
+    }
+
+    let currentPage = cover;
+    let currentTbody = firstTbody;
+
+    // Distribuir las filas restantes en páginas de continuación limpias
+    while (idx < allRows.length) {
+      const remaining = allRows.length - idx;
+      // Si no hay bloque de actividades pendiente y solo quedan <= 5 filas, intentar absorberlas
+      // en la página actual con compactación sutil para no generar una última página casi vacía.
+      if (!actBlock && remaining <= 5) {
+        const probeRows = allRows.slice(idx);
+        currentPage.classList.add('cover-tight');
+        probeRows.forEach(r => currentTbody.appendChild(r));
+        if (currentPage.offsetHeight <= PAGE_LIMIT_PX + COVER_EXTEND_MAX_PX) {
+          idx = allRows.length;
+          break;
+        }
+        probeRows.forEach(r => r.remove());
+        currentPage.classList.remove('cover-tight');
+      }
+
+      const contPage = createCoverContPage(doc, currentPage, coverJob, true);
+      const contTbody = contPage.querySelector('tbody');
+      while (idx < allRows.length) {
+        contTbody.appendChild(allRows[idx]);
+        if (contPage.offsetHeight > PAGE_LIMIT_PX && contTbody.children.length > 1) {
+          allRows[idx].remove();
+          break;
+        }
+        idx++;
+      }
+      currentPage = contPage;
+      currentTbody = contTbody;
+    }
+
+    // Colocar ACTIVIDADES REALIZADAS al final de la última página de portada si cabe (o con tolerancia pequeña)
+    if (actBlock) {
+      insertBeforeFooter(currentPage, actBlock);
+      if (currentPage.offsetHeight > PAGE_LIMIT_PX) {
+        currentPage.classList.add('cover-tight');
+        if (currentPage.offsetHeight > PAGE_LIMIT_PX + COVER_EXTEND_MAX_PX) {
+          currentPage.classList.remove('cover-tight');
+          actBlock.remove();
+          const actPage = createCoverContPage(doc, currentPage, coverJob, false);
+          insertBeforeFooter(actPage, actBlock);
+        }
+      }
+    }
   }
 
   function paginatePhotos(doc, jobs) {
@@ -678,7 +796,21 @@ td,th{padding-top:5px!important;padding-bottom:5px!important}
 .page.cover .t td{font-size:9px;line-height:1.2;padding:5px 6px}
 .page.cover .t th{font-size:8px;padding:5px 6px}
 .page.cover ul{font-size:9.5px;line-height:1.38}
-.page.cover ul li{margin-bottom:3px;overflow-wrap:anywhere}`;
+.page.cover ul li{margin-bottom:3px;overflow-wrap:anywhere}
+.page.cover.cover-cont .box{margin-bottom:10px}
+.page.cover.cover-tight .title{padding:10px 16px;margin-bottom:7px}
+.page.cover.cover-tight .title h1{font-size:18px;margin:2px 0 4px}
+.page.cover.cover-tight .title p{font-size:10px;line-height:1.35}
+.page.cover.cover-tight .kpis{margin-bottom:7px}
+.page.cover.cover-tight .k{padding:7px}
+.page.cover.cover-tight .k b{font-size:19px}
+.page.cover.cover-tight .box{margin-bottom:7px}
+.page.cover.cover-tight h2{padding:6px 10px;font-size:10.5px}
+.page.cover.cover-tight .g div{padding:4.5px 10px;font-size:11px}
+.page.cover.cover-tight .t td{padding:3.5px 6px!important;font-size:8.6px;line-height:1.15!important}
+.page.cover.cover-tight .t th{padding:4px 6px!important}
+.page.cover.cover-tight ul{padding:6px 10px 6px 24px;font-size:9px;line-height:1.3}
+.page.cover.cover-tight ul li{margin-bottom:2px}`;
 
   /* ---------- Descarga directa PDF vectorial (sin diálogo de impresión) ---------- */
   function loadScriptOnce(src, isReady) {
@@ -1219,6 +1351,7 @@ td,th{padding-top:5px!important;padding-bottom:5px!important}
         setTimeout(resolve, 1800);
       });
       await waitForImages(doc);
+      paginateCover(doc, built.coverJob);
       paginatePhotos(doc, built.jobs);
       await waitForImages(doc);
 
