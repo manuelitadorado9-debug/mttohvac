@@ -3447,8 +3447,47 @@ async function authPedirNuevaClave() {
             el.value = [...el.options].some(option => option.value === prev) ? prev : 'ALL';
         }
 
+        function populateBillingClientDropdowns() {
+            const buildOptions = (names) => {
+                const groups = new Map();
+                names.forEach(raw => {
+                    const clean = cleanSpaces(raw);
+                    if (!clean) return;
+                    const official = findClientRecord(clean);
+                    const canonical = (official && cleanSpaces(official.name)) || clean;
+                    const key = clientRootKey(canonical);
+                    if (key && !groups.has(key)) groups.set(key, clientRootLabel(canonical));
+                });
+                return [...groups.entries()]
+                    .sort((a, b) => compareClientNames(a[1], b[1]))
+                    .map(([key, label]) => `<option value="${corrEsc(key)}">${corrEsc(label)}</option>`).join('');
+            };
+
+            const officialNames = getOfficialClientNames();
+
+            const billingEl = document.getElementById('billing-filter-client');
+            if (billingEl) {
+                const prev = billingEl.value || 'ALL';
+                const billedOrderClients = (workOrders || [])
+                    .filter(o => o && !String(o.id || '').startsWith('HIST-') && String(o.status || '').toUpperCase() === 'BILLED' && o.invoice && String(o.invoice.number || '').trim())
+                    .map(o => o.client || o.clientName || '');
+                billingEl.innerHTML = '<option value="ALL">Todos los Clientes</option>' + buildOptions([...officialNames, ...billedOrderClients]);
+                billingEl.value = [...billingEl.options].some(o => o.value === prev) ? prev : 'ALL';
+            }
+
+            const manualEl = document.getElementById('manual-invoices-filter-client');
+            if (manualEl) {
+                const prev = manualEl.value || 'ALL';
+                const manualClients = (typeof hvacManualInvoicesRead === 'function' ? hvacManualInvoicesRead() : [])
+                    .filter(item => item && item.invoice && String(item.invoice.number || '').trim())
+                    .map(item => hvacManualInvoiceClientName(item));
+                manualEl.innerHTML = '<option value="ALL">Todos los Clientes</option>' + buildOptions([...officialNames, ...manualClients]);
+                manualEl.value = [...manualEl.options].some(o => o.value === prev) ? prev : 'ALL';
+            }
+        }
+
         function populateClientDropdowns() {
-            const filterIds = ['dash-filter-client', 'hist-filter-client', 'billing-filter-client', 'manual-invoices-filter-client']; // Finanzas tiene una lista propia basada solo en facturas numeradas.
+            const filterIds = ['dash-filter-client', 'hist-filter-client']; // Finanzas y Facturación tienen sus propias listas limpias.
             const formIds = ['nr-client', 'ag-f-client'];
             const names = getCanonicalClientNames();
 
@@ -3470,6 +3509,7 @@ async function authPedirNuevaClave() {
             };
             filterIds.forEach(id => fill(id, '<option value="ALL">Todos los Clientes</option>', filterOptions));
             populateFinancialClientDropdown();
+            populateBillingClientDropdowns();
             formIds.forEach(id => fill(id, '<option value="">-- Selecciona un Cliente --</option>', formOptions));
             // Histórico: el filtro solo muestra los clientes del directorio (Gestión de Clientes), agrupados por raíz.
             if (officialNames.length) {
@@ -8675,6 +8715,7 @@ async function authPedirNuevaClave() {
         }
 
         function renderBillingModule() {
+            populateBillingClientDropdowns();
             const orderQuery = (document.getElementById('billing-filter-order')?.value || '').trim().toLocaleLowerCase('es-CO');
             const clientFilter = document.getElementById('billing-filter-client')?.value || 'ALL';
             const status = document.getElementById('billing-filter-status').value || 'ALL';
