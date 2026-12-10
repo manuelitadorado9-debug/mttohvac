@@ -5,6 +5,7 @@
     var TABLE_IDS = [
         'caja-unified-table-body',
         'billing-table-body',
+        'manual-invoices-table-body',
         'clients-table-body',
         'planning-table-body',
         'agenda-table-body',

@@ -319,3 +319,147 @@ html #app-main #view-admin-planning .plan-page-head .plan-new-routine-btn {
     height: 40px !important;
   }
 }
+
+/* =====================================================================
+   Facturación: cabecera organizada y barra de filtros estética
+   ===================================================================== */
+html #app-main #view-admin-billing .billing-page-head {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 1rem !important;
+}
+html #app-main #view-admin-billing .billing-head-top {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) auto !important;
+  column-gap: 1rem !important;
+  row-gap: .75rem !important;
+  align-items: center !important;
+}
+html #app-main #view-admin-billing .billing-head-top::before {
+  grid-row: 1 !important;
+}
+html #app-main #view-admin-billing .billing-head-copy {
+  min-width: 0;
+}
+html #app-main #view-admin-billing .billing-upload-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: .5rem !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 1rem !important;
+  border-radius: 10px !important;
+  background: linear-gradient(135deg, #6366f1, #4f46e5) !important;
+  color: #ffffff !important;
+  font-size: .78rem !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+  justify-self: end !important;
+  box-shadow: 0 6px 16px -8px rgba(79, 70, 229, .65) !important;
+  transition: filter .16s ease, transform .16s ease !important;
+}
+html #app-main #view-admin-billing .billing-upload-btn:hover {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+}
+html #app-main #view-admin-billing .billing-filter-bar {
+  display: grid !important;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) auto !important;
+  gap: .65rem !important;
+  align-items: end !important;
+  padding-top: .85rem !important;
+  border-top: 1px solid rgba(148, 163, 184, .18) !important;
+  width: 100% !important;
+}
+html #app-main #view-admin-billing .manual-filter-bar {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) minmax(0, .85fr) auto !important;
+  gap: .65rem !important;
+  align-items: end !important;
+  width: 100% !important;
+}
+html #app-main #view-admin-billing .billing-field {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  min-width: 0 !important;
+}
+html #app-main #view-admin-billing .billing-field label {
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: .05em !important;
+  text-transform: uppercase !important;
+  color: #64748b !important;
+  line-height: 1.1 !important;
+}
+html #app-main #view-admin-billing .billing-field .input-box {
+  width: 100% !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 .7rem !important;
+  border-radius: 10px !important;
+  font-size: 12px !important;
+}
+html #app-main #view-admin-billing .billing-clear-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: .35rem !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 .85rem !important;
+  border-radius: 10px !important;
+  background: #f1f5f9 !important;
+  border: 1px solid #e2e8f0 !important;
+  color: #334155 !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+  transition: background-color .15s ease, color .15s ease !important;
+}
+html #app-main #view-admin-billing .billing-clear-btn:hover {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+[data-theme="dark"] #view-admin-billing .billing-field label {
+  color: #94a3b8 !important;
+}
+[data-theme="dark"] #view-admin-billing .billing-clear-btn {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+  color: #e2e8f0 !important;
+}
+[data-theme="dark"] #view-admin-billing .billing-clear-btn:hover {
+  background: #334155 !important;
+  color: #ffffff !important;
+}
+@media (max-width: 1279.98px) {
+  html #app-main #view-admin-billing .billing-filter-bar {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  html #app-main #view-admin-billing .billing-filter-bar .billing-field-action {
+    grid-column: 1 / -1 !important;
+    align-items: flex-end !important;
+  }
+}
+@media (max-width: 767.98px) {
+  html #app-main #view-admin-billing .billing-head-top {
+    grid-template-columns: 2.6rem minmax(0, 1fr) !important;
+  }
+  html #app-main #view-admin-billing .billing-upload-btn {
+    grid-column: 1 / -1 !important;
+    justify-self: start !important;
+  }
+  html #app-main #view-admin-billing .billing-filter-bar,
+  html #app-main #view-admin-billing .manual-filter-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  html #app-main #view-admin-billing .billing-field-action {
+    grid-column: 1 / -1 !important;
+  }
+  html #app-main #view-admin-billing .billing-clear-btn {
+    width: 100% !important;
+  }
+}

@@ -3448,7 +3448,7 @@ async function authPedirNuevaClave() {
         }
 
         function populateClientDropdowns() {
-            const filterIds = ['dash-filter-client', 'hist-filter-client']; // Finanzas tiene una lista propia basada solo en facturas numeradas.
+            const filterIds = ['dash-filter-client', 'hist-filter-client', 'billing-filter-client', 'manual-invoices-filter-client']; // Finanzas tiene una lista propia basada solo en facturas numeradas.
             const formIds = ['nr-client', 'ag-f-client'];
             const names = getCanonicalClientNames();
 
@@ -7937,11 +7937,19 @@ async function authPedirNuevaClave() {
             return executionTypes.length === 1 ? executionTypes[0] : 'PREVENTIVO';
         }
         function billingClearFilters() {
+            const ord = document.getElementById('billing-filter-order'); if (ord) ord.value = '';
+            const cli = document.getElementById('billing-filter-client'); if (cli) cli.value = 'ALL';
             document.getElementById('billing-filter-status').value = 'ALL';
             document.getElementById('billing-filter-exec-month').value = '';
             document.getElementById('billing-filter-billed-month').value = '';
             document.getElementById('billing-filter-type').value = 'ALL';
             renderBillingModule();
+        }
+        function manualInvoicesClearFilters() {
+            const q = document.getElementById('manual-invoices-search'); if (q) q.value = '';
+            const c = document.getElementById('manual-invoices-filter-client'); if (c) c.value = 'ALL';
+            const m = document.getElementById('manual-invoices-filter-month'); if (m) m.value = '';
+            renderManualInvoicesModule();
         }
         const billingMoney = n => '$ ' + fmtMiles(Number(n || 0), 0);
         const billingMonthLabel = k => { const [y, m] = k.split('-'); return new Date(+y, +m - 1, 1).toLocaleDateString('es', { month: 'long', year: 'numeric' }); };
@@ -8534,10 +8542,15 @@ async function authPedirNuevaClave() {
             const summary = document.getElementById('manual-invoices-summary');
             if (!tbody || !summary) return;
             const query = (document.getElementById('manual-invoices-search')?.value || '').trim().toLocaleLowerCase('es-CO');
+            const clientFilter = document.getElementById('manual-invoices-filter-client')?.value || 'ALL';
+            const monthFilter = document.getElementById('manual-invoices-filter-month')?.value || '';
             const all = hvacManualInvoicesRead();
             const visible = all.filter(item => {
                 const inv = item.invoice || {};
-                const haystack = [hvacManualInvoiceClientName(item), hvacMaintenanceTypeLabel(hvacManualInvoiceMaintenanceType(item)), item.concept, inv.number, inv.date].join(' ').toLocaleLowerCase('es-CO');
+                const clientName = hvacManualInvoiceClientName(item);
+                if (clientFilter !== 'ALL' && !matchesClientFilter(clientName, clientFilter)) return false;
+                if (monthFilter && billingMonthKey(inv.date || item.date) !== monthFilter) return false;
+                const haystack = [clientName, hvacMaintenanceTypeLabel(hvacManualInvoiceMaintenanceType(item)), item.concept, inv.number, inv.date].join(' ').toLocaleLowerCase('es-CO');
                 return !query || haystack.includes(query);
             }).sort((a, b) => String((b.invoice || {}).date || b.date || '').localeCompare(String((a.invoice || {}).date || a.date || '')));
             const total = all.reduce((acc, item) => {
@@ -8662,6 +8675,8 @@ async function authPedirNuevaClave() {
         }
 
         function renderBillingModule() {
+            const orderQuery = (document.getElementById('billing-filter-order')?.value || '').trim().toLocaleLowerCase('es-CO');
+            const clientFilter = document.getElementById('billing-filter-client')?.value || 'ALL';
             const status = document.getElementById('billing-filter-status').value || 'ALL';
             const execMonth = document.getElementById('billing-filter-exec-month').value || '';
             const billedMonth = document.getElementById('billing-filter-billed-month').value || '';
@@ -8689,6 +8704,11 @@ async function authPedirNuevaClave() {
                 if (billingRoutineType(o) === 'REVISION' && o.status !== 'BILLED') return false;   // las revisiones no se facturan (solo se conservan las ya facturadas en el pasado)
                 if (status === 'PENDING' && o.status !== 'COMPLETED') return false;
                 if (status === 'BILLED' && o.status !== 'BILLED') return false;
+                if (clientFilter !== 'ALL' && !matchesClientFilter(o.client, clientFilter)) return false;
+                if (orderQuery) {
+                    const ordHay = [o.id, hvacIsMatrixOrder(o) ? hvacMatrixBase(o) : '', o.invoice && o.invoice.number, o.client].join(' ').toLocaleLowerCase('es-CO');
+                    if (!ordHay.includes(orderQuery)) return false;
+                }
                 if (execMonth && billingMonthKey(o.date) !== execMonth) return false;
                 if (billedMonth && billingMonthKey(o.invoice && o.invoice.date) !== billedMonth) return false;
                 if (typeFilter !== 'ALL' && billingRoutineType(o) !== typeFilter) return false;
@@ -8719,6 +8739,11 @@ async function authPedirNuevaClave() {
                     if (hvacIsMatrixOrder(o) && String((hvacMatrixHolder(o) || {}).id) !== String(o.id)) return false;   // una matriz = una factura
                     if (o.status !== 'BILLED' || billingMonthKey(o.invoice && o.invoice.date) !== baseMonth) return false;
                     if (status === 'PENDING') return false;
+                    if (clientFilter !== 'ALL' && !matchesClientFilter(o.client, clientFilter)) return false;
+                    if (orderQuery) {
+                        const ordHay = [o.id, hvacIsMatrixOrder(o) ? hvacMatrixBase(o) : '', o.invoice && o.invoice.number, o.client].join(' ').toLocaleLowerCase('es-CO');
+                        if (!ordHay.includes(orderQuery)) return false;
+                    }
                     if (typeFilter !== 'ALL' && billingRoutineType(o) !== typeFilter) return false;
                     if (billedMonth && execMonth && billingMonthKey(o.date) !== execMonth) return false;
                     return true;
@@ -8731,6 +8756,12 @@ async function authPedirNuevaClave() {
                 bd = { same: sum(sameArr), other: sum(otherArr), total: sum(pool), otherMonths };
             }
             const chips = [];
+            if (orderQuery) chips.push('Orden/Factura: ' + orderQuery.toUpperCase());
+            if (clientFilter !== 'ALL') {
+                const cSel = document.getElementById('billing-filter-client');
+                const cLbl = cSel && cSel.selectedOptions && cSel.selectedOptions[0] ? cSel.selectedOptions[0].textContent : clientFilter;
+                chips.push('Cliente: ' + cLbl);
+            }
             if (status !== 'ALL') chips.push(status === 'PENDING' ? 'Pendientes por facturar' : 'Facturadas');
             if (execMonth) chips.push('Ejecución: ' + billingMonthLabel(execMonth));
             if (billedMonth) chips.push('Facturado: ' + billingMonthLabel(billedMonth));
