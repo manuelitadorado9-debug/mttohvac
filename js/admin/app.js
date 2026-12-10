@@ -6530,6 +6530,7 @@ async function authPedirNuevaClave() {
             }
 
             document.getElementById('order-hub-modal-backdrop').classList.remove('hidden');
+            if (typeof resetHubEquipmentSearch === 'function') resetHubEquipmentSearch();
             document.getElementById('hub-order-title').innerText = `Orden ${order.id}${order.zoneName ? ' · ' + order.zoneName : ''} - ${order.client}`;
             document.getElementById('hub-order-subtitle').innerText = `Técnico: ${order.technician} | Fecha: ${order.date}`;
             if (typeof window.hvacEmailRefreshHubChip === 'function') window.hvacEmailRefreshHubChip();
@@ -6553,6 +6554,38 @@ async function authPedirNuevaClave() {
             currentHubTab = tab;
             updateHubTabButtons();
             const order = workOrders.find(o => o.id === currentExecOrderId);
+            if (order) renderOrderHubEquipments(order);
+        }
+
+        function resetHubEquipmentSearch() {
+            const inp = document.getElementById('hub-eq-search-input');
+            const box = document.getElementById('hub-eq-search-box');
+            const btn = document.getElementById('hub-eq-search-toggle');
+            if (inp) inp.value = '';
+            if (box) box.classList.add('hidden');
+            if (btn) btn.classList.remove('hidden');
+        }
+
+        function toggleHubEquipmentSearch(open) {
+            const inp = document.getElementById('hub-eq-search-input');
+            const box = document.getElementById('hub-eq-search-box');
+            const btn = document.getElementById('hub-eq-search-toggle');
+            if (!box || !btn) return;
+            if (open) {
+                btn.classList.add('hidden');
+                box.classList.remove('hidden');
+                if (inp) { inp.focus(); inp.select(); }
+            } else {
+                const hadText = inp && inp.value.trim() !== '';
+                if (inp) inp.value = '';
+                box.classList.add('hidden');
+                btn.classList.remove('hidden');
+                if (hadText) onHubEquipmentSearch();
+            }
+        }
+
+        function onHubEquipmentSearch() {
+            const order = workOrders.find(o => String(o.id) === String(currentExecOrderId));
             if (order) renderOrderHubEquipments(order);
         }
 
@@ -6698,10 +6731,23 @@ async function authPedirNuevaClave() {
                 }
             });
 
+            const searchQuery = normText(document.getElementById('hub-eq-search-input')?.value || '');
+            if (searchQuery) {
+                displayList = displayList.filter(({ eq, exec }) => {
+                    const haystack = normText([
+                        eq.code, eq.name, eq.type, eq.brand, eq.model, eq.serial, eq.capacity,
+                        exec && exec.executedBy
+                    ].filter(Boolean).join(' '));
+                    return haystack.includes(searchQuery);
+                });
+            }
+
             if (displayList.length === 0) {
-                const msg = currentHubTab === 'correctivos' 
-                    ? "No hay equipos con novedades correctivas registrados en esta rutina." 
-                    : "No hay equipos asignados a esta orden. Usa el botón 'Agregar Equipo'.";
+                const msg = searchQuery
+                    ? "No se encontraron equipos que coincidan con la búsqueda."
+                    : (currentHubTab === 'correctivos'
+                        ? "No hay equipos con novedades correctivas registrados en esta rutina."
+                        : "No hay equipos asignados a esta orden. Usa el botón 'Agregar Equipo'.");
                 container.innerHTML = `<div class="text-center py-8 text-slate-400 font-medium text-xs bg-slate-50 rounded-2xl border border-slate-100">${msg}</div>`;
             }
 

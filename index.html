@@ -1060,10 +1060,24 @@
                 </div>
             </div>
 
-            <!-- PESTAÑAS: EQUIPOS VS CORRECTIVOS -->
-            <div class="flex border-b border-slate-200 mb-4 gap-6">
-                <button onclick="switchHubTab('equipos')" id="hub-tab-btn-equipos" class="pb-2 font-black text-xs text-teal-600 border-b-2 border-teal-600 transition">Equipos</button>
-                <button onclick="switchHubTab('correctivos')" id="hub-tab-btn-correctivos" class="pb-2 font-black text-xs text-slate-400 hover:text-slate-700 transition">Correctivos</button>
+            <!-- PESTAÑAS: EQUIPOS VS CORRECTIVOS + BUSCADOR DISCRETO -->
+            <div class="flex items-center justify-between border-b border-slate-200 mb-4 gap-3">
+                <div class="flex items-center gap-6">
+                    <button onclick="switchHubTab('equipos')" id="hub-tab-btn-equipos" class="pb-2 font-black text-xs text-teal-600 border-b-2 border-teal-600 transition">Equipos</button>
+                    <button onclick="switchHubTab('correctivos')" id="hub-tab-btn-correctivos" class="pb-2 font-black text-xs text-slate-400 hover:text-slate-700 transition">Correctivos</button>
+                </div>
+                <div id="hub-eq-search-wrap" class="flex items-center justify-end pb-1.5">
+                    <button type="button" id="hub-eq-search-toggle" onclick="toggleHubEquipmentSearch(true)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100/80 transition" title="Buscar equipo en esta orden" aria-label="Buscar equipo">
+                        <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                    </button>
+                    <div id="hub-eq-search-box" class="hidden flex items-center gap-1.5 bg-slate-50 border border-slate-200/80 rounded-lg px-2 py-0.5 focus-within:border-teal-500/60 transition">
+                        <i class="fa-solid fa-magnifying-glass text-[10px] text-slate-400"></i>
+                        <input type="text" id="hub-eq-search-input" oninput="onHubEquipmentSearch()" onkeydown="if(event.key==='Escape') toggleHubEquipmentSearch(false)" placeholder="Buscar equipo..." class="bg-transparent border-0 outline-none text-[11px] font-medium text-slate-700 placeholder:text-slate-400 w-36 sm:w-44 py-0.5">
+                        <button type="button" onclick="toggleHubEquipmentSearch(false)" class="text-slate-400 hover:text-slate-600 px-0.5 leading-none" title="Cerrar buscador" aria-label="Cerrar buscador">
+                            <i class="fa-solid fa-xmark text-[11px]"></i>
+                        </button>
+                    </div>
+                </div>
             </div>
 
             <div class="bg-slate-50 border border-slate-200/60 p-4 rounded-2xl mb-4">
@@ -2181,7 +2195,7 @@
         </div>
     </div>
 
-    <script src="js/admin/app.js?v=20261210_9"></script>
+    <script src="js/admin/app.js?v=20261210_10"></script>
     <!-- Capa de interfaz (solo presentación): no altera la lógica ni los datos de la aplicación -->
     <script src="js/admin/nav-tabs.js?v=f2"></script>
 
