@@ -33,7 +33,7 @@
 
 <link id="v5-overrides" rel="stylesheet" href="css/admin/v5-overrides.css?v=f0">
 <link id="v6-overrides" rel="stylesheet" href="css/admin/v6-overrides.css?v=f0">
-<link id="v7-overrides" rel="stylesheet" href="css/admin/v7-overrides.css?v=f6">
+<link id="v7-overrides" rel="stylesheet" href="css/admin/v7-overrides.css?v=f7">
 <link id="orders-table-css" rel="stylesheet" href="css/admin/orders-table.css?v=2">
 
 <link id="nav-qr-css" rel="stylesheet" href="css/admin/nav-qr-css.css?v=f0">
@@ -1067,20 +1067,28 @@
                     <button onclick="switchHubTab('correctivos')" id="hub-tab-btn-correctivos" class="pb-2 font-black text-xs text-slate-400 hover:text-slate-700 transition">Correctivos</button>
                 </div>
                 <div id="hub-eq-search-wrap" class="flex items-center justify-end gap-1 pb-1.5">
-                    <button type="button" id="hub-eq-status-toggle" onclick="toggleHubStatusFilter(true)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100/80 transition" title="Filtrar por estado" aria-label="Filtrar por estado">
-                        <i class="fa-solid fa-filter text-[11px]"></i>
-                    </button>
-                    <div id="hub-eq-status-box" class="hidden flex items-center gap-1 bg-slate-50 border border-slate-200/80 rounded-lg px-2 py-0.5 focus-within:border-teal-500/60 transition">
-                        <i class="fa-solid fa-filter text-[10px] text-slate-400"></i>
-                        <select id="hub-eq-status-select" onchange="onHubStatusFilterChange()" class="bg-transparent border-0 outline-none text-[11px] font-semibold text-slate-700 cursor-pointer py-0.5 pr-1">
-                            <option value="ALL">Todos</option>
-                            <option value="PENDING">Pendiente</option>
-                            <option value="IN_PROGRESS">En proceso</option>
-                            <option value="DONE">Ejecutado</option>
-                        </select>
-                        <button type="button" onclick="toggleHubStatusFilter(false)" class="text-slate-400 hover:text-slate-600 px-0.5 leading-none" title="Cerrar filtro" aria-label="Cerrar filtro">
-                            <i class="fa-solid fa-xmark text-[11px]"></i>
+                    <div id="hub-eq-status-dropdown" class="hub-status-dd">
+                        <input type="hidden" id="hub-eq-status-select" value="ALL">
+                        <button type="button" id="hub-eq-status-btn" onclick="toggleHubStatusMenu(event)" class="hub-status-btn" aria-haspopup="listbox" aria-expanded="false" title="Filtrar equipos por estado">
+                            <i class="fa-solid fa-filter hub-status-ico"></i>
+                            <span class="hub-status-prefix">Filtrar:</span>
+                            <span id="hub-eq-status-label" class="hub-status-val">Todos</span>
+                            <i id="hub-eq-status-chevron" class="fa-solid fa-chevron-down hub-status-chev"></i>
                         </button>
+                        <div id="hub-eq-status-menu" class="hub-status-menu hidden" role="listbox" aria-label="Estado del equipo">
+                            <button type="button" data-hub-status="ALL" onclick="selectHubStatusFilter('ALL')" class="hub-status-opt is-active" role="option" aria-selected="true">
+                                <span class="hub-status-dot dot-all"></span><span>Todos</span>
+                            </button>
+                            <button type="button" data-hub-status="PENDING" onclick="selectHubStatusFilter('PENDING')" class="hub-status-opt" role="option" aria-selected="false">
+                                <span class="hub-status-dot dot-pending"></span><span>Pendiente</span>
+                            </button>
+                            <button type="button" data-hub-status="IN_PROGRESS" onclick="selectHubStatusFilter('IN_PROGRESS')" class="hub-status-opt" role="option" aria-selected="false">
+                                <span class="hub-status-dot dot-progress"></span><span>En proceso</span>
+                            </button>
+                            <button type="button" data-hub-status="DONE" onclick="selectHubStatusFilter('DONE')" class="hub-status-opt" role="option" aria-selected="false">
+                                <span class="hub-status-dot dot-done"></span><span>Ejecutado</span>
+                            </button>
+                        </div>
                     </div>
                     <button type="button" id="hub-eq-search-toggle" onclick="toggleHubEquipmentSearch(true)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100/80 transition" title="Buscar equipo en esta orden" aria-label="Buscar equipo">
                         <i class="fa-solid fa-magnifying-glass text-xs"></i>
@@ -2216,7 +2224,7 @@
         </div>
     </div>
 
-    <script src="js/admin/app.js?v=20261210_13"></script>
+    <script src="js/admin/app.js?v=20261210_14"></script>
     <!-- Capa de interfaz (solo presentación): no altera la lógica ni los datos de la aplicación -->
     <script src="js/admin/nav-tabs.js?v=f2"></script>
 

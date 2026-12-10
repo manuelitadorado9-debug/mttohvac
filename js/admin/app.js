@@ -6587,6 +6587,53 @@ async function authPedirNuevaClave() {
             if (order) renderOrderHubEquipments(order);
         }
 
+        const HUB_STATUS_LABELS = { ALL: 'Todos', PENDING: 'Pendiente', IN_PROGRESS: 'En proceso', DONE: 'Ejecutado' };
+
+        function syncHubStatusMenuUI(val) {
+            const v = HUB_STATUS_LABELS[val] ? val : 'ALL';
+            const sel = document.getElementById('hub-eq-status-select');
+            const lbl = document.getElementById('hub-eq-status-label');
+            const btn = document.getElementById('hub-eq-status-btn');
+            const menu = document.getElementById('hub-eq-status-menu');
+            if (sel) sel.value = v;
+            if (lbl) lbl.textContent = HUB_STATUS_LABELS[v];
+            if (btn) btn.classList.toggle('is-filtered', v !== 'ALL');
+            if (menu) {
+                menu.querySelectorAll('[data-hub-status]').forEach(opt => {
+                    const active = opt.getAttribute('data-hub-status') === v;
+                    opt.classList.toggle('is-active', active);
+                    opt.setAttribute('aria-selected', active ? 'true' : 'false');
+                });
+            }
+        }
+
+        function closeHubStatusMenu() {
+            const menu = document.getElementById('hub-eq-status-menu');
+            const btn = document.getElementById('hub-eq-status-btn');
+            if (menu) menu.classList.add('hidden');
+            if (btn) {
+                btn.classList.remove('is-open');
+                btn.setAttribute('aria-expanded', 'false');
+            }
+        }
+
+        function toggleHubStatusMenu(ev) {
+            if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+            const menu = document.getElementById('hub-eq-status-menu');
+            const btn = document.getElementById('hub-eq-status-btn');
+            if (!menu || !btn) return;
+            const willOpen = menu.classList.contains('hidden');
+            menu.classList.toggle('hidden', !willOpen);
+            btn.classList.toggle('is-open', willOpen);
+            btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+        }
+
+        function selectHubStatusFilter(val) {
+            syncHubStatusMenuUI(val);
+            closeHubStatusMenu();
+            onHubStatusFilterChange();
+        }
+
         function resetHubEquipmentSearch() {
             const inp = document.getElementById('hub-eq-search-input');
             const box = document.getElementById('hub-eq-search-box');
@@ -6594,35 +6641,24 @@ async function authPedirNuevaClave() {
             if (inp) inp.value = '';
             if (box) box.classList.add('hidden');
             if (btn) btn.classList.remove('hidden');
-            const sSel = document.getElementById('hub-eq-status-select');
-            const sBox = document.getElementById('hub-eq-status-box');
-            const sBtn = document.getElementById('hub-eq-status-toggle');
-            if (sSel) sSel.value = 'ALL';
-            if (sBox) sBox.classList.add('hidden');
-            if (sBtn) sBtn.classList.remove('hidden');
-        }
-
-        function toggleHubStatusFilter(open) {
-            const sel = document.getElementById('hub-eq-status-select');
-            const box = document.getElementById('hub-eq-status-box');
-            const btn = document.getElementById('hub-eq-status-toggle');
-            if (!box || !btn) return;
-            if (open) {
-                btn.classList.add('hidden');
-                box.classList.remove('hidden');
-                if (sel) sel.focus();
-            } else {
-                const hadFilter = sel && sel.value !== 'ALL';
-                if (sel) sel.value = 'ALL';
-                box.classList.add('hidden');
-                btn.classList.remove('hidden');
-                if (hadFilter) onHubStatusFilterChange();
-            }
+            syncHubStatusMenuUI('ALL');
+            closeHubStatusMenu();
         }
 
         function onHubStatusFilterChange() {
             const order = workOrders.find(o => String(o.id) === String(currentExecOrderId));
             if (order) renderOrderHubEquipments(order);
+        }
+
+        if (!window._hubStatusOutsideBound) {
+            window._hubStatusOutsideBound = true;
+            document.addEventListener('click', (ev) => {
+                const dd = document.getElementById('hub-eq-status-dropdown');
+                if (dd && !dd.contains(ev.target)) closeHubStatusMenu();
+            });
+            document.addEventListener('keydown', (ev) => {
+                if (ev.key === 'Escape') closeHubStatusMenu();
+            });
         }
 
         function toggleHubEquipmentSearch(open) {

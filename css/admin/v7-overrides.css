@@ -463,3 +463,139 @@ html #app-main #view-admin-billing .billing-clear-btn:hover {
     width: 100% !important;
   }
 }
+
+/* =====================================================================
+   Hub de Orden · Opción 3: Botón de filtro minimalista con menú desplegable
+   ===================================================================== */
+.hub-status-dd {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.hub-status-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.hub-status-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+.hub-status-btn.is-open,
+.hub-status-btn.is-filtered {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+.hub-status-ico {
+  font-size: 10px;
+  color: #64748b;
+}
+.hub-status-prefix {
+  font-weight: 500;
+  color: #64748b;
+}
+.hub-status-val {
+  font-weight: 700;
+  color: #1e293b;
+}
+.hub-status-chev {
+  font-size: 9px;
+  color: #64748b;
+  margin-left: 1px;
+  transition: transform .15s ease;
+}
+.hub-status-btn.is-open .hub-status-chev {
+  transform: rotate(180deg);
+}
+.hub-status-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 142px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 5px;
+  box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.16), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+  z-index: 40;
+}
+.hub-status-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .12s ease, color .12s ease;
+}
+.hub-status-opt:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.hub-status-opt.is-active {
+  background: #f1f5f9;
+  color: #0f172a;
+  font-weight: 700;
+}
+.hub-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  flex: 0 0 7px;
+}
+.hub-status-dot.dot-all { background: #94a3b8; }
+.hub-status-dot.dot-pending { background: #b4a48e; }
+.hub-status-dot.dot-progress { background: #f59e0b; }
+.hub-status-dot.dot-done { background: #10b981; }
+
+[data-theme="dark"] .hub-status-btn {
+  background: #1e293b;
+  color: #cbd5e1;
+}
+[data-theme="dark"] .hub-status-btn:hover,
+[data-theme="dark"] .hub-status-btn.is-open,
+[data-theme="dark"] .hub-status-btn.is-filtered {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
+}
+[data-theme="dark"] .hub-status-prefix,
+[data-theme="dark"] .hub-status-ico,
+[data-theme="dark"] .hub-status-chev {
+  color: #94a3b8;
+}
+[data-theme="dark"] .hub-status-val {
+  color: #f8fafc;
+}
+[data-theme="dark"] .hub-status-menu {
+  background: #0f172a;
+  border-color: #1e293b;
+  box-shadow: 0 14px 32px -8px rgba(0, 0, 0, 0.55);
+}
+[data-theme="dark"] .hub-status-opt {
+  color: #cbd5e1;
+}
+[data-theme="dark"] .hub-status-opt:hover,
+[data-theme="dark"] .hub-status-opt.is-active {
+  background: #1e293b;
+  color: #ffffff;
+}
