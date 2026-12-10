@@ -15,7 +15,7 @@ async function planDayOpen(day) {
     document.getElementById('dm-title').textContent = dmLong(day);
     document.getElementById('dm-sub').textContent = 'Cargando actividades…';
     body.innerHTML = '<div class="dm-empty">Cargando…</div>';
-    document.getElementById('dm-add').onclick = () => { planDayClose(); planTab('prog'); progEl('prog-date').value = day; progLoad(); progOpen('', '', day); };
+    document.getElementById('dm-add').onclick = () => { planDayClose(); if (typeof switchTab === 'function') switchTab('admin-staff-prog'); if (progEl('prog-date')) progEl('prog-date').value = day; progLoad(); progOpen('', '', day); };
     document.getElementById('day-modal').classList.remove('hidden');
     // Datos remotos del día (programación y asistencia) en paralelo
     const [prog, asis] = await Promise.all([

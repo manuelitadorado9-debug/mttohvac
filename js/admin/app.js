@@ -2018,6 +2018,7 @@ async function authPedirNuevaClave() {
             'admin-clients': { tables: ['hvac_clients'], state: [] },
             'admin-users': { tables: ['hvac_users'], state: [] },
             'admin-planning': { tables: ['hvac_orders', 'hvac_clients'], state: ['HVAC_PROJECTIONS_BACKUP'] }, // los equipos se piden por cliente al programar
+            'admin-staff-prog': { tables: ['hvac_users', 'hvac_clients', 'hvac_orders'], state: [] },
             'admin-agenda': { tables: [], state: ['HVAC_AGENDA_BACKUP'] },
             'admin-caja': { tables: ['hvac_clients'], state: ['HVAC_CAJA_BACKUP', 'HVAC_LEGALIZATIONS_BACKUP'] },
             'admin-history': { tables: ['hvac_clients'], state: [], historyPage: true },      // órdenes: solo las más recientes, por páginas
@@ -2047,7 +2048,8 @@ async function authPedirNuevaClave() {
             'admin-dashboard': () => renderAdminDashboard(),
             'admin-clients': () => renderClientCatalog(),
             'admin-users': () => renderUsersModule(),
-            'admin-planning': () => { renderPlanningModule(); planCalInit(); if (typeof planTabsReset === 'function') planTabsReset(); },
+            'admin-planning': () => { renderPlanningModule(); planCalInit(); },
+            'admin-staff-prog': () => { if (typeof progInitView === 'function') progInitView(); else if (typeof progLoad === 'function') progLoad(); },
             'admin-agenda': () => renderAgendaModule(),
             'admin-caja': () => renderCajaModule(),
             'admin-history': () => renderHistoryModule(),
@@ -3144,7 +3146,7 @@ async function authPedirNuevaClave() {
 
         const NAV_GESTION_TABS = ['admin-clients', 'admin-equipment', 'admin-users'];
         const NAV_NOMINA_TABS = ['admin-transports', 'admin-overtime'];
-        const NAV_PLAN_TABS = ['admin-planning', 'admin-agenda'];
+        const NAV_PLAN_TABS = ['admin-planning', 'admin-staff-prog', 'admin-agenda'];
         let navGestionOpen = (() => { try { return sessionStorage.getItem('HVAC_NAV_GESTION') === '1'; } catch (_) { return false; } })();
         let navNominaOpen = (() => { try { return sessionStorage.getItem('HVAC_NAV_NOMINA') === '1'; } catch (_) { return false; } })();
         let navPlanOpen = (() => { try { return sessionStorage.getItem('HVAC_NAV_PLAN') === '1'; } catch (_) { return false; } })();
@@ -3207,6 +3209,7 @@ async function authPedirNuevaClave() {
                     <div class="nav-sub" id="nav-sub-plan"><div class="nav-sub-in"></div></div>`;
                 const subPlan = groupPlan.querySelector('.nav-sub-in');
                 subPlan.appendChild(makeLink('fa-calendar-plus', 'Programación', 'admin-planning'));
+                subPlan.appendChild(makeLink('fa-people-group', 'Programación de Personal', 'admin-staff-prog'));
                 subPlan.appendChild(makeLink('fa-clipboard-list', 'Agenda de Gestión', 'admin-agenda'));
                 groupPlan.querySelector('.nav-group-btn').onclick = function () {
                     const open = !groupPlan.classList.contains('open');

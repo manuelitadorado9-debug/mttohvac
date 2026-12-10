@@ -1,10 +1,109 @@
-/* ===== Calendario de programación: tema claro/oscuro, diseño y tarjetas de avance ===== */
+/* ===== Calendario de programación: tema claro/oscuro, diseño corporativo y tarjetas de avance ===== */
 #plan-calendar{--fc-border-color:#e2e8f0;--fc-today-bg-color:#f0fdfa;--fc-neutral-bg-color:#f8fafc;--fc-page-bg-color:#fff}
-#plan-calendar .fc-toolbar{gap:.5rem;flex-wrap:wrap}
-#plan-calendar .fc-button{min-height:2.25rem;padding:.35rem .8rem;font-size:.74rem;font-weight:750;text-transform:none;border-radius:.75rem}
-#plan-calendar .fc-button-primary{background:#0d9488;border-color:#0d9488}
-#plan-calendar .fc-button-primary:hover,#plan-calendar .fc-button-primary:not(:disabled).fc-button-active{background:#0b7a70;border-color:#0b7a70}
-#plan-calendar .fc-toolbar-title{font-size:1.05rem;font-weight:900}
+#plan-calendar .fc-toolbar{gap:.65rem;flex-wrap:wrap;align-items:center;margin-bottom:1rem !important}
+#plan-calendar .fc-toolbar-chunk{display:flex;align-items:center;gap:.45rem}
+
+/* Botones base del calendario: altura uniforme, bordes nítidos, estilo SaaS */
+#plan-calendar .fc-button{
+  min-height:34px !important;
+  height:34px !important;
+  padding:0 .85rem !important;
+  font-size:.76rem !important;
+  font-weight:700 !important;
+  letter-spacing:.01em;
+  text-transform:none !important;
+  border-radius:9px !important;
+  box-shadow:none !important;
+  display:inline-flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  transition:background-color .16s ease,color .16s ease,border-color .16s ease,box-shadow .16s ease !important;
+}
+#plan-calendar .fc-button:focus{outline:none !important;box-shadow:0 0 0 3px rgba(13,148,136,.18) !important}
+
+/* Flechas < > (primer grupo izquierdo) */
+#plan-calendar .fc-toolbar-chunk:first-child .fc-button-group{
+  display:inline-flex;
+  border:1px solid #cbd5e1;
+  border-radius:10px;
+  overflow:hidden;
+  background:#ffffff;
+  box-shadow:0 1px 2px rgba(15,23,42,.05);
+}
+#plan-calendar .fc-toolbar-chunk:first-child .fc-button-group .fc-button{
+  width:34px !important;
+  padding:0 !important;
+  border:0 !important;
+  border-radius:0 !important;
+  background:#ffffff !important;
+  color:#334155 !important;
+}
+#plan-calendar .fc-toolbar-chunk:first-child .fc-button-group .fc-button + .fc-button{
+  border-left:1px solid #e2e8f0 !important;
+}
+#plan-calendar .fc-toolbar-chunk:first-child .fc-button-group .fc-button:hover{
+  background:#f1f5f9 !important;
+  color:#0b1633 !important;
+}
+#plan-calendar .fc-toolbar-chunk:first-child .fc-button-group .fc-button .fc-icon{
+  font-size:.95rem;
+}
+
+/* Botón "Hoy": botón secundario limpio */
+#plan-calendar .fc-today-button{
+  margin-left:0 !important;
+  background:#ffffff !important;
+  color:#0f172a !important;
+  border:1px solid #cbd5e1 !important;
+  border-radius:10px !important;
+  padding:0 .9rem !important;
+  box-shadow:0 1px 2px rgba(15,23,42,.05) !important;
+}
+#plan-calendar .fc-today-button:hover:not(:disabled){
+  background:#f8fafc !important;
+  border-color:#0d9488 !important;
+  color:#0d9488 !important;
+}
+#plan-calendar .fc-today-button:disabled{
+  background:#f8fafc !important;
+  color:#94a3b8 !important;
+  border-color:#e2e8f0 !important;
+  opacity:1 !important;
+  box-shadow:none !important;
+  cursor:default !important;
+}
+
+/* Selector segmentado "Mes | Lista" (grupo derecho) */
+#plan-calendar .fc-toolbar-chunk:last-child .fc-button-group{
+  display:inline-flex;
+  align-items:center;
+  gap:3px;
+  padding:3px;
+  background:#f1f5f9;
+  border:1px solid #e2e8f0;
+  border-radius:11px;
+}
+#plan-calendar .fc-toolbar-chunk:last-child .fc-button-group .fc-button{
+  min-height:28px !important;
+  height:28px !important;
+  padding:0 .9rem !important;
+  border:0 !important;
+  border-radius:8px !important;
+  background:transparent !important;
+  color:#475569 !important;
+  font-weight:700 !important;
+}
+#plan-calendar .fc-toolbar-chunk:last-child .fc-button-group .fc-button:hover:not(.fc-button-active){
+  color:#0b1633 !important;
+  background:rgba(255,255,255,.7) !important;
+}
+#plan-calendar .fc-toolbar-chunk:last-child .fc-button-group .fc-button.fc-button-active{
+  background:#0b1633 !important;
+  color:#ffffff !important;
+  box-shadow:0 2px 6px -1px rgba(11,22,51,.35) !important;
+}
+
+#plan-calendar .fc-toolbar-title{font-size:1.05rem;font-weight:900;color:#0f172a;letter-spacing:-.02em}
 #plan-calendar .fc-toolbar-title::first-letter{text-transform:uppercase}
 #plan-calendar .fc-col-header-cell-cushion{text-transform:capitalize;font-size:.72rem;font-weight:800;padding:.5rem 0}
 #plan-calendar .fc-scrollgrid{border-radius:1rem;overflow:hidden;border-color:var(--fc-border-color)}
@@ -26,8 +125,21 @@
 .pl-n{font-size:1.15rem;font-weight:900;line-height:1.2}
 .pl-n-main{color:#0f172a}.pl-n-ok{color:#16a34a}.pl-n-warn{color:#d97706}.pl-n-mute{color:#64748b}
 .pl-l{font-size:.62rem;font-weight:700;color:#64748b;line-height:1.15}
+
 /* ---- Modo oscuro ---- */
 [data-theme="dark"] #plan-calendar{--fc-page-bg-color:#0f172a;--fc-neutral-bg-color:#1e293b;--fc-border-color:#26385f;--fc-today-bg-color:rgba(13,148,136,.16);--fc-list-event-hover-bg-color:#1e293b;color:#e2e8f0}
+[data-theme="dark"] #plan-calendar .fc-toolbar-title{color:#f8fafc}
+[data-theme="dark"] #plan-calendar .fc-toolbar-chunk:first-child .fc-button-group{background:#111c34;border-color:#26385f;box-shadow:none}
+[data-theme="dark"] #plan-calendar .fc-toolbar-chunk:first-child .fc-button-group .fc-button{background:#111c34 !important;color:#cbd5e1 !important}
+[data-theme="dark"] #plan-calendar .fc-toolbar-chunk:first-child .fc-button-group .fc-button + .fc-button{border-left-color:#26385f !important}
+[data-theme="dark"] #plan-calendar .fc-toolbar-chunk:first-child .fc-button-group .fc-button:hover{background:#1e293b !important;color:#ffffff !important}
+[data-theme="dark"] #plan-calendar .fc-today-button{background:#111c34 !important;color:#e2e8f0 !important;border-color:#26385f !important;box-shadow:none !important}
+[data-theme="dark"] #plan-calendar .fc-today-button:hover:not(:disabled){background:#1e293b !important;border-color:#2dd4bf !important;color:#2dd4bf !important}
+[data-theme="dark"] #plan-calendar .fc-today-button:disabled{background:#0f172a !important;color:#475569 !important;border-color:#1e293b !important}
+[data-theme="dark"] #plan-calendar .fc-toolbar-chunk:last-child .fc-button-group{background:#111c34;border-color:#26385f}
+[data-theme="dark"] #plan-calendar .fc-toolbar-chunk:last-child .fc-button-group .fc-button{color:#94a3b8 !important}
+[data-theme="dark"] #plan-calendar .fc-toolbar-chunk:last-child .fc-button-group .fc-button:hover:not(.fc-button-active){color:#ffffff !important;background:rgba(255,255,255,.06) !important}
+[data-theme="dark"] #plan-calendar .fc-toolbar-chunk:last-child .fc-button-group .fc-button.fc-button-active{background:#0d9488 !important;color:#ffffff !important;box-shadow:0 2px 8px -2px rgba(13,148,136,.5) !important}
 [data-theme="dark"] #plan-calendar .fc-col-header-cell-cushion,[data-theme="dark"] #plan-calendar .fc-daygrid-day-number,[data-theme="dark"] #plan-calendar .fc-list-day-text,[data-theme="dark"] #plan-calendar .fc-list-day-side-text{color:#cbd5e1}
 [data-theme="dark"] #plan-calendar .fc-day-today .fc-daygrid-day-number{color:#fff}
 [data-theme="dark"] #plan-calendar .fc-day-sat,[data-theme="dark"] #plan-calendar .fc-day-sun{background:rgba(148,163,184,.06)}

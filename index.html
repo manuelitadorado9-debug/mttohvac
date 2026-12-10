@@ -33,7 +33,7 @@
 
 <link id="v5-overrides" rel="stylesheet" href="css/admin/v5-overrides.css?v=f0">
 <link id="v6-overrides" rel="stylesheet" href="css/admin/v6-overrides.css?v=f0">
-<link id="v7-overrides" rel="stylesheet" href="css/admin/v7-overrides.css?v=f0">
+<link id="v7-overrides" rel="stylesheet" href="css/admin/v7-overrides.css?v=f2">
 <link id="orders-table-css" rel="stylesheet" href="css/admin/orders-table.css?v=2">
 
 <link id="nav-qr-css" rel="stylesheet" href="css/admin/nav-qr-css.css?v=f0">
@@ -296,50 +296,15 @@
 
         <!-- VIEW: PLANNING -->
         <section id="view-admin-planning" class="hidden space-y-4">
-            <div id="plan-tabs" class="grid grid-cols-2 gap-2">
-                <button type="button" id="plan-tab-main" onclick="planTab('main')" class="plan-tab btn-teal text-xs">Proyección mensual</button>
-                <button type="button" id="plan-tab-prog" onclick="planTab('prog')" class="plan-tab text-xs font-bold bg-slate-100 hover:bg-slate-200 rounded-xl"><i class="fa-solid fa-people-group"></i> Programación de Personal</button>
-            </div>
-            <div id="prog-panel" class="hidden space-y-4">
-                <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <h3 class="text-sm font-black text-slate-900"><i class="fa-solid fa-people-group text-teal-600"></i> Programación de Personal</h3>
-                        <div class="prog-tools">
-                            <div class="prog-nav">
-                                <button type="button" class="prog-nb" onclick="progShift(-1)" aria-label="Anterior"><i class="fa-solid fa-chevron-left"></i></button>
-                                <input type="date" id="prog-date" onchange="progLoad()" class="input-box prog-date">
-                                <button type="button" class="prog-nb" onclick="progShift(1)" aria-label="Siguiente"><i class="fa-solid fa-chevron-right"></i></button>
-                                <select id="prog-view" onchange="progLoad()" class="input-box prog-view"><option value="day">Día</option><option value="week">Semana</option></select>
-                            </div>
-                            <div class="prog-quick">
-                                <button type="button" onclick="progQuick('today')">Hoy</button>
-                                <button type="button" onclick="progQuick('tomorrow')">Mañana</button>
-                                <button type="button" onclick="progQuick('sat')">Sábado</button>
-                                <button type="button" onclick="progQuick('mon')">Lunes</button>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="text-[11px] text-slate-500">Arrastra una tarjeta a otra celda para cambiar de técnico o de día. Pulsa <b>+</b> en una celda para crear una labor (con o sin cliente/orden).</div>
-                    <div id="prog-board" class="overflow-x-auto"></div>
-                </div>
-                <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <h3 class="text-sm font-black text-slate-900"><i class="fa-brands fa-whatsapp text-emerald-600"></i> Cronograma del día seleccionado</h3>
-                        <button type="button" onclick="progSendWhatsApp()" class="btn-teal text-xs"><i class="fa-solid fa-image"></i> Generar Imagen y Enviar a WhatsApp</button>
-                    </div>
-                    <div class="overflow-x-auto"><div id="prog-card"></div></div>
-                    <a id="prog-wa-link" href="#" target="_blank" rel="noopener" class="hidden text-xs font-bold text-emerald-700 underline">Abrir WhatsApp</a>
-                </div>
-            </div>
             
-            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm page-head">
-                <div class="flex flex-wrap items-start justify-between gap-4">
-                    <div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm page-head plan-page-head">
+                <div class="plan-head-top">
+                    <div class="plan-head-copy">
                         <h2 class="text-base font-black text-slate-900 tracking-tight">Planificación y Proyección Mensual</h2>
                         <p class="text-xs text-slate-500 mt-0.5">Base de mantenimientos programados para el mes seleccionado.</p>
                     </div>
-                    <button onclick="openNewRoutineModal()" class="btn-teal text-xs py-2.5">
-                        <i class="fa-solid fa-plus"></i> Nueva Rutina
+                    <button type="button" onclick="openNewRoutineModal()" class="btn-teal plan-new-routine-btn">
+                        <i class="fa-solid fa-plus"></i><span>Nueva Rutina</span>
                     </button>
                 </div>
                 <div class="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-slate-100">
@@ -398,6 +363,41 @@
                         </thead>
                         <tbody id="planning-table-body"></tbody>
                     </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW: STAFF PROGRAMMING -->
+        <section id="view-admin-staff-prog" class="hidden space-y-4">
+            <div id="prog-panel" class="space-y-4">
+                <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-sm font-black text-slate-900"><i class="fa-solid fa-people-group text-teal-600"></i> Programación de Personal</h3>
+                        <div class="prog-tools">
+                            <div class="prog-nav">
+                                <button type="button" class="prog-nb" onclick="progShift(-1)" aria-label="Anterior"><i class="fa-solid fa-chevron-left"></i></button>
+                                <input type="date" id="prog-date" onchange="progLoad()" class="input-box prog-date">
+                                <button type="button" class="prog-nb" onclick="progShift(1)" aria-label="Siguiente"><i class="fa-solid fa-chevron-right"></i></button>
+                                <select id="prog-view" onchange="progLoad()" class="input-box prog-view"><option value="day">Día</option><option value="week">Semana</option></select>
+                            </div>
+                            <div class="prog-quick">
+                                <button type="button" onclick="progQuick('today')">Hoy</button>
+                                <button type="button" onclick="progQuick('tomorrow')">Mañana</button>
+                                <button type="button" onclick="progQuick('sat')">Sábado</button>
+                                <button type="button" onclick="progQuick('mon')">Lunes</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="text-[11px] text-slate-500">Arrastra una tarjeta a otra celda para cambiar de técnico o de día. Pulsa <b>+</b> en una celda para crear una labor (con o sin cliente/orden).</div>
+                    <div id="prog-board" class="overflow-x-auto"></div>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-sm font-black text-slate-900"><i class="fa-brands fa-whatsapp text-emerald-600"></i> Cronograma del día seleccionado</h3>
+                        <button type="button" onclick="progSendWhatsApp()" class="btn-teal text-xs"><i class="fa-solid fa-image"></i> Generar Imagen y Enviar a WhatsApp</button>
+                    </div>
+                    <div class="overflow-x-auto"><div id="prog-card"></div></div>
+                    <a id="prog-wa-link" href="#" target="_blank" rel="noopener" class="hidden text-xs font-bold text-emerald-700 underline">Abrir WhatsApp</a>
                 </div>
             </div>
         </section>
@@ -2160,9 +2160,9 @@
         </div>
     </div>
 
-    <script src="js/admin/app.js?v=20261206_3"></script>
+    <script src="js/admin/app.js?v=20261210_1"></script>
     <!-- Capa de interfaz (solo presentación): no altera la lógica ni los datos de la aplicación -->
-    <script src="js/admin/nav-tabs.js?v=f0"></script>
+    <script src="js/admin/nav-tabs.js?v=f2"></script>
 
     <script src="js/admin/double-click-guard.js?v=f0"></script>
 <script id="client-side-pagination" src="js/admin/pagination.js?v=f0"></script>
@@ -2170,7 +2170,7 @@
 <script id="attendance-module" src="js/admin/attendance.js?v=f0"></script>
 
 <script id="plan-calendar-module" src="js/admin/plan-calendar.js?v=f5"></script>
-<link rel="stylesheet" href="css/admin/plan-calendar-dark.css?v=f1">
+<link rel="stylesheet" href="css/admin/plan-calendar-dark.css?v=f2">
 
 <div id="prog-modal" class="mx-modal hidden" onclick="if(event.target===this)progCloseModal()">
   <div class="mx-sheet" role="dialog" aria-modal="true" aria-labelledby="prog-m-title">
@@ -2208,8 +2208,8 @@
     </div></div>
   </div>
 </div>
-<script id="daymodal-module" src="js/admin/day-modal.js?v=f1"></script>
-<script id="prog-module" src="js/admin/prog.js?v=f1"></script>
+<script id="daymodal-module" src="js/admin/day-modal.js?v=f2"></script>
+<script id="prog-module" src="js/admin/prog.js?v=f2"></script>
 
 <div id="att-edit-modal" class="mx-modal hidden" onclick="if(event.target===this)attEditClose()">
   <div class="mx-sheet" role="dialog" aria-modal="true">
@@ -2423,6 +2423,6 @@
 
 <script id="select-all-sync" src="js/admin/select-all-sync.js?v=f0"></script>
 <script id="no-split-reset" src="js/admin/no-split-reset.js?v=f0"></script>
-<script id="sidebar-corp-js" src="js/admin/sidebar-corp.js?v=4"></script>
+<script id="sidebar-corp-js" src="js/admin/sidebar-corp.js?v=5"></script>
 </body>
 </html>

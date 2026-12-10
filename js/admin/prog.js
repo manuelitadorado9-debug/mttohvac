@@ -9,22 +9,17 @@ const progTechs = () => systemUsers.filter(u => u.role !== 'ADMIN' && (typeof is
 const progTechName = id => (systemUsers.find(u => String(u.id) === String(id)) || {}).name || id;
 const progClientName = id => (clientsCatalog.find(c => String(c.id) === String(id)) || {}).name || '';
 const progLong = s => { const t = progParse(s).toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); };
-/* Al abrir "Planificación" solo se ve calendario + avance por técnico. Cada botón despliega/oculta su sección. */
-const PLAN_KEEP = ['plan-tabs', 'prog-modal', 'prog-panel', 'plan-cal-card'];
-const planExtra = () => [...progEl('view-admin-planning').children].filter(c => !PLAN_KEEP.includes(c.id));   // proyección mensual (cabecera + tabla)
-function planTabStyle() {
-    const on = k => !progEl(k === 'main' ? 'plan-tab-main' : 'plan-tab-prog').dataset.off;
-    ['main', 'prog'].forEach(k => { const b = progEl(k === 'main' ? 'plan-tab-main' : 'plan-tab-prog'); b.className = (b.dataset.open ? 'plan-tab btn-teal text-xs' : 'plan-tab text-xs font-bold bg-slate-100 hover:bg-slate-200 rounded-xl'); });
+/* Vista independiente de Programación de Personal (enlazada desde Planificación en la barra lateral). */
+function progInitView() {
+    if (progEl('prog-date') && !progEl('prog-date').value) progEl('prog-date').value = progISO(new Date());
+    progLoad();
 }
 function planTab(t) {
-    const b = progEl(t === 'main' ? 'plan-tab-main' : 'plan-tab-prog'), open = !b.dataset.open;
-    if (open) b.dataset.open = '1'; else delete b.dataset.open;
-    if (t === 'main') planExtra().forEach(c => c.classList.toggle('hidden', !open));
-    else { progEl('prog-panel').classList.toggle('hidden', !open); if (open) { if (!progEl('prog-date').value) progEl('prog-date').value = progISO(new Date()); progLoad(); } }
-    planTabStyle();
+    if (typeof switchTab === 'function') {
+        switchTab(t === 'prog' ? 'admin-staff-prog' : 'admin-planning');
+    }
 }
-function planTabsReset() { ['plan-tab-main', 'plan-tab-prog'].forEach(id => delete progEl(id).dataset.open); planExtra().forEach(c => c.classList.add('hidden')); progEl('prog-panel').classList.add('hidden'); planTabStyle(); }
-planTabsReset();
+function planTabsReset() { /* sin pestañas internas: vistas independientes */ }
 function progRange() {
     const d = progParse(progEl('prog-date').value), wk = progEl('prog-view').value === 'week';
     if (!wk) return [d, new Date(d.getTime() + 864e5)];

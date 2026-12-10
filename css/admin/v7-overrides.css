@@ -158,3 +158,47 @@ html[data-theme="dark"] #view-admin-agenda td .text-slate-500 {
 html[data-theme="dark"] #view-admin-agenda td .text-slate-700 {
   color: #cbd5e1 !important;
 }
+
+/* Planificación: cabecera compacta con botón "+ Nueva Rutina" estilizado y alineado a la derecha */
+html #app-main #view-admin-planning .plan-page-head > .plan-head-top {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) auto !important;
+  column-gap: 1rem !important;
+  row-gap: .75rem !important;
+  align-items: center !important;
+}
+html #app-main #view-admin-planning .plan-page-head > .plan-head-top::before {
+  grid-row: 1 !important;
+}
+html #app-main #view-admin-planning .plan-page-head .plan-head-copy {
+  min-width: 0;
+}
+html #app-main #view-admin-planning .plan-page-head .plan-new-routine-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: .45rem !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  min-height: 38px !important;
+  height: 38px !important;
+  padding: 0 1rem !important;
+  border-radius: 10px !important;
+  font-size: .78rem !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+  justify-self: end !important;
+  box-shadow: 0 6px 14px -8px rgba(13, 148, 136, .65) !important;
+}
+@media (max-width: 639.98px) {
+  html #app-main #view-admin-planning .plan-page-head > .plan-head-top {
+    grid-template-columns: 2.6rem minmax(0, 1fr) !important;
+  }
+  html #app-main #view-admin-planning .plan-page-head .plan-new-routine-btn {
+    grid-column: 1 / -1 !important;
+    justify-self: start !important;
+    min-height: 40px !important;
+    height: 40px !important;
+  }
+}
