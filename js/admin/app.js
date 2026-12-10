@@ -6083,18 +6083,16 @@ async function authPedirNuevaClave() {
                 const eqModel = cleanVal(e.model);
                 const eqCap = cleanVal(e.capacity);
 
-                const subMetaParts = [];
-                if (eqCode) subMetaParts.push(`<span class="eq-code-tag">${esc(eqCode)}</span>`);
-                if (eqSerial) subMetaParts.push(`<span class="eq-serial-tag" title="Serial"><span class="eq-meta-lbl">SN:</span> ${esc(eqSerial)}</span>`);
-                const subMetaHtml = subMetaParts.length ? `<div class="eq-sub-row">${subMetaParts.join('<span class="eq-dot">·</span>')}</div>` : '';
+                const subMetaHtml = eqCode ? `<div class="eq-sub-row"><span class="eq-code-tag">${esc(eqCode)}</span></div>` : '';
 
                 const specTopParts = [];
                 if (eqBrand) specTopParts.push(`<span class="eq-brand-txt">${esc(eqBrand)}</span>`);
                 if (eqCap) specTopParts.push(`<span class="eq-cap-chip">${esc(eqCap)}</span>`);
                 const specTopHtml = specTopParts.length ? `<div class="eq-spec-top">${specTopParts.join('')}</div>` : '';
                 const specModelHtml = eqModel ? `<div class="eq-model-txt">${esc(eqModel)}</div>` : '';
-                const specCellHtml = (specTopHtml || specModelHtml)
-                    ? `<div class="eq-spec-cell">${specTopHtml}${specModelHtml}</div>`
+                const specSerialHtml = eqSerial ? `<div class="eq-serial-tag" title="Serial"><span class="eq-meta-lbl">SN:</span> ${esc(eqSerial)}</div>` : '';
+                const specCellHtml = (specTopHtml || specModelHtml || specSerialHtml)
+                    ? `<div class="eq-spec-cell">${specTopHtml}${specModelHtml}${specSerialHtml}</div>`
                     : '<span class="text-xs text-slate-400">—</span>';
 
                 tbody.insertAdjacentHTML('beforeend', `<tr>

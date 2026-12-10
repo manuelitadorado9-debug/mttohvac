@@ -86,6 +86,8 @@ html #app-main .prog-nb:hover,html #app-main .prog-quick button:hover{border-col
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   color: #475569;
   font-size: 11.5px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 #view-admin-equipment .eq-meta-lbl {
   font-family: inherit;
@@ -208,13 +210,13 @@ html #app-main .prog-nb:hover,html #app-main .prog-quick button:hover{border-col
   }
   /* Anchos proporcionales para las 6 columnas (suma = 100%) */
   #view-admin-equipment table th:nth-child(1),
-  #view-admin-equipment table td:nth-child(1) { width: 29%; } /* Equipo / Código */
+  #view-admin-equipment table td:nth-child(1) { width: 27%; } /* Equipo / Código */
   #view-admin-equipment table th:nth-child(2),
   #view-admin-equipment table td:nth-child(2) { width: 17%; } /* Cliente */
   #view-admin-equipment table th:nth-child(3),
   #view-admin-equipment table td:nth-child(3) { width: 12%; } /* Tipo */
   #view-admin-equipment table th:nth-child(4),
-  #view-admin-equipment table td:nth-child(4) { width: 22%; } /* Marca / Modelo */
+  #view-admin-equipment table td:nth-child(4) { width: 24%; } /* Marca / Modelo / Serial */
   #view-admin-equipment table th:nth-child(5),
   #view-admin-equipment table td:nth-child(5) { width: 10%; text-align: center; } /* Avance */
   #view-admin-equipment table th:nth-child(6),
