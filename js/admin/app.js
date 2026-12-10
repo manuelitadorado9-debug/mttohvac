@@ -6671,9 +6671,21 @@ async function authPedirNuevaClave() {
             let completedCount = 0;
             let displayList = [];
 
+            const formatExecDateTime = (raw) => {
+                if (!raw) return '';
+                const d = new Date(raw);
+                if (Number.isNaN(d.getTime())) return String(raw);
+                const datePart = d.toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric' });
+                const timePart = d.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', hour12: true });
+                return `${datePart} · ${timePart}`;
+            };
+
             eqIds.forEach(eqId => {
-                const eq = equipmentCatalog.find(e => e.id === eqId || e.code === eqId) || { code: eqId, name: 'Desconocido', type: 'HVAC' };
-                const exec = (order.executions && (order.executions[eqId] || order.executions[eq.id] || order.executions[eq.code]));
+                const eq = equipmentCatalog.find(e => String(e.id) === String(eqId) || String(e.code) === String(eqId)) || { code: eqId, name: 'Desconocido', type: 'HVAC' };
+                const execs = (order && order.executions) || {};
+                const exec = (window.HVAC && typeof HVAC.pickBestExec === 'function')
+                    ? HVAC.pickBestExec(execs[eqId], execs[eq.id], execs[eq.code], execs[String(eq.id)], execs[String(eq.code)])
+                    : (execs[eqId] || execs[eq.id] || execs[eq.code]);
                 const isDone = hvacExecutionIsFinalized(order, eqId);
                 if (isDone) completedCount++;
 
@@ -6693,12 +6705,31 @@ async function authPedirNuevaClave() {
                 container.innerHTML = `<div class="text-center py-8 text-slate-400 font-medium text-xs bg-slate-50 rounded-2xl border border-slate-100">${msg}</div>`;
             }
 
+            const resolveExecTechName = (exec) => {
+                if (!exec || typeof exec !== 'object') return '';
+                const direct = String(exec.executedBy || exec.technician || exec.techName || '').trim();
+                if (direct) return direct;
+                if (exec.executedById != null && exec.executedById !== '') {
+                    const u = (systemUsers || []).find(x => x && String(x.id) === String(exec.executedById));
+                    if (u && (u.name || u.username)) return String(u.name || u.username).trim();
+                }
+                return '';
+            };
+
             displayList.forEach(({ eqId, eq, exec, isDone }) => {
+                const execDateTime = (isDone && exec)
+                    ? formatExecDateTime(exec.timestamp || exec.updatedAt || exec.executedAt || exec.date)
+                    : '';
+                const execTechName = (isDone && exec) ? resolveExecTechName(exec) : '';
+                const execMetaHtml = (execDateTime || execTechName)
+                    ? `<span class="inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-600 bg-slate-50 border border-slate-200/80 px-2 py-0.5 rounded-full" title="Ejecución registrada">${execDateTime ? `<span class="inline-flex items-center gap-1"><i class="fa-regular fa-clock text-[9px] text-teal-600"></i> ${esc(execDateTime)}</span>` : ''}${execDateTime && execTechName ? '<span class="text-slate-300">·</span>' : ''}${execTechName ? `<span class="inline-flex items-center gap-1 text-slate-700"><i class="fa-solid fa-user-gear text-[9px] text-indigo-500"></i> ${esc(execTechName)}</span>` : ''}</span>`
+                    : '';
                 container.insertAdjacentHTML('beforeend', `<div class="p-4 bg-white border border-slate-200/80 rounded-2xl flex items-center justify-between shadow-sm">
                     <div>
-                        <div class="flex items-center gap-2.5">
+                        <div class="flex items-center flex-wrap gap-2">
                             <span class="font-mono font-black text-slate-900 text-xs bg-slate-100 px-2 py-0.5 rounded-md">${esc(eq.code)}</span>
                             <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${isDone ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60' : 'bg-slate-100 text-slate-600'}">${isDone ? 'REALIZADO' : 'PENDIENTE'}</span>
+                            ${execMetaHtml}
                             ${exec && exec.corrective ? '<span class="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 shadow-sm">CORRECTIVO</span>' : ''}
                         </div>
                         <div class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-slate-600">
