@@ -1743,10 +1743,16 @@
                         <span class="admin-amend-label">Conclusión del equipo</span>
                         <textarea id="exec-admin-amend-conclusion" rows="2" class="input-box text-xs font-medium" placeholder="Conclusión individual de este equipo..."></textarea>
                     </label>
-                    <label class="block" id="exec-admin-amend-corrective-wrap">
-                        <span class="admin-amend-label">Novedad / correctivo</span>
-                        <textarea id="exec-admin-amend-corrective" rows="2" class="input-box text-xs font-medium" placeholder="Novedad o trabajo correctivo descrito..."></textarea>
-                    </label>
+                    <div class="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3 space-y-2">
+                        <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                            <input type="checkbox" id="exec-admin-amend-chk-corrective" onchange="toggleAdminAmendCorrective()" class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500">
+                            <span class="text-xs font-black text-amber-900">Requiere correctivo</span>
+                        </label>
+                        <label class="block hidden" id="exec-admin-amend-corrective-wrap">
+                            <span class="admin-amend-label">Notas / detalle del correctivo</span>
+                            <textarea id="exec-admin-amend-corrective" rows="2" class="input-box text-xs font-medium bg-white" placeholder="Describe la novedad o trabajo correctivo requerido..."></textarea>
+                        </label>
+                    </div>
                     <label class="block">
                         <span class="admin-amend-label">Observaciones adicionales</span>
                         <textarea id="exec-admin-amend-technical" rows="2" class="input-box text-xs font-medium" placeholder="Observaciones técnicas adicionales..."></textarea>
@@ -2195,7 +2201,7 @@
         </div>
     </div>
 
-    <script src="js/admin/app.js?v=20261210_10"></script>
+    <script src="js/admin/app.js?v=20261210_11"></script>
     <!-- Capa de interfaz (solo presentación): no altera la lógica ni los datos de la aplicación -->
     <script src="js/admin/nav-tabs.js?v=f2"></script>
 

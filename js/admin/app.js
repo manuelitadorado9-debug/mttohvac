@@ -6987,14 +6987,20 @@ async function authPedirNuevaClave() {
                 legacyPostCompletionRecord: true
             } : storedExisting;
             const next = { ...existing };
+            const amendCorrective = !!document.getElementById('exec-admin-amend-chk-corrective')?.checked;
+            const amendCorrectiveDescRaw = String(document.getElementById('exec-admin-amend-corrective')?.value || '');
             const fields = {
                 obs: document.getElementById('exec-admin-amend-obs').value,
                 notasAnaliticas: document.getElementById('exec-admin-amend-development').value,
                 conclusion: document.getElementById('exec-admin-amend-conclusion').value,
-                correctiveDesc: document.getElementById('exec-admin-amend-corrective').value,
+                correctiveDesc: amendCorrective ? amendCorrectiveDescRaw : '',
                 observaciones_tecnicas: document.getElementById('exec-admin-amend-technical').value
             };
             const changedFields = [];
+            if (Boolean(existing.corrective) !== amendCorrective) {
+                changedFields.push('corrective');
+            }
+            next.corrective = amendCorrective;
             Object.entries(fields).forEach(([field, value]) => {
                 const normalized = String(value == null ? '' : value);
                 if (String(existing[field] == null ? '' : existing[field]) !== normalized) changedFields.push(field);
@@ -7053,6 +7059,11 @@ async function authPedirNuevaClave() {
             order.updatedAt = now;
             const _sp3 = hvacOrderProgress(order);
             order.progressSnapshot = { total: _sp3.total, done: _sp3.done, percent: _sp3.percent, capturedAt: now };
+
+            // Sincroniza el listado general de pendientes por correctivos (Agenda de Gestión) sin alterar cierre ni firma.
+            if (typeof syncClientCorrective === 'function') {
+                syncClientCorrective(order, eq, amendCorrective, next.correctiveDesc, next.timestamp || now);
+            }
 
             const saved = await cloudSaveOrder(order);
             localStorage.setItem('HVAC_ORDERS_BACKUP', JSON.stringify(workOrders));
@@ -7148,10 +7159,11 @@ async function authPedirNuevaClave() {
                     exec.notasAnaliticas || exec.observaciones_tecnicas || exec.observaciones || exec.notas_tecnicas || exec.correctiveDesc || ''
                 );
                 document.getElementById('exec-admin-amend-conclusion').value = String(exec.conclusion || '');
+                const amendChkCorr = document.getElementById('exec-admin-amend-chk-corrective');
+                if (amendChkCorr) amendChkCorr.checked = !!exec.corrective;
                 document.getElementById('exec-admin-amend-corrective').value = String(exec.correctiveDesc || '');
                 document.getElementById('exec-admin-amend-technical').value = String(exec.observaciones_tecnicas || exec.observaciones || exec.notas_tecnicas || '');
-                const corrWrap = document.getElementById('exec-admin-amend-corrective-wrap');
-                if (corrWrap) corrWrap.classList.toggle('hidden', routineType !== 'CORRECTIVO' && !exec.corrective && !exec.correctiveDesc);
+                toggleAdminAmendCorrective(routineType === 'CORRECTIVO');
                 const aiWrap = document.getElementById('exec-admin-amend-ai-wrap');
                 if (aiWrap) aiWrap.classList.toggle('hidden', !['REVISION', 'CORRECTIVO'].includes(routineType));
                 const aiStatus = document.getElementById('exec-admin-amend-ai-status');
@@ -7175,6 +7187,14 @@ async function authPedirNuevaClave() {
             const box = document.getElementById('corrective-details-box');
             box.classList.toggle('hidden', !chk);
             renderExecPhotosPreview();
+        }
+
+        function toggleAdminAmendCorrective(forceShow) {
+            const chk = document.getElementById('exec-admin-amend-chk-corrective');
+            const wrap = document.getElementById('exec-admin-amend-corrective-wrap');
+            if (!wrap) return;
+            const show = !!(forceShow || (chk && chk.checked));
+            wrap.classList.toggle('hidden', !show);
         }
 
         document.getElementById('exec-f-photos').addEventListener('change', async function(e) {
