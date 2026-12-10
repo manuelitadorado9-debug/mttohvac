@@ -8590,11 +8590,6 @@ async function authPedirNuevaClave() {
             const topBilledMonth = document.getElementById('billing-filter-billed-month')?.value || '';
             const topTypeFilter = document.getElementById('billing-filter-type')?.value || 'ALL';
 
-            // Filtros propios del panel de facturas históricas / manuales
-            const query = (document.getElementById('manual-invoices-search')?.value || '').trim().toLocaleLowerCase('es-CO');
-            const localClientFilter = document.getElementById('manual-invoices-filter-client')?.value || 'ALL';
-            const localMonthFilter = document.getElementById('manual-invoices-filter-month')?.value || '';
-
             const all = hvacManualInvoicesRead();
             const visible = topStatus === 'PENDING' ? [] : all.filter(item => {
                 const inv = item.invoice || {};
@@ -8602,19 +8597,14 @@ async function authPedirNuevaClave() {
                 const itemType = hvacManualInvoiceMaintenanceType(item);
                 const itemMonth = billingMonthKey(inv.date || item.date);
 
-                // 1) Aplicar filtros superiores
+                // Aplicar filtros globales de la barra superior de Facturación
                 if (topClientFilter !== 'ALL' && !matchesClientFilter(clientName, topClientFilter)) return false;
                 if (topTypeFilter !== 'ALL' && itemType !== topTypeFilter) return false;
                 if (topBilledMonth && itemMonth !== topBilledMonth) return false;
                 if (!topBilledMonth && topExecMonth && itemMonth !== topExecMonth) return false;
 
-                // 2) Aplicar filtros locales
-                if (localClientFilter !== 'ALL' && !matchesClientFilter(clientName, localClientFilter)) return false;
-                if (localMonthFilter && itemMonth !== localMonthFilter) return false;
-
                 const haystack = [clientName, hvacMaintenanceTypeLabel(itemType), item.concept, inv.number, inv.date].join(' ').toLocaleLowerCase('es-CO');
                 if (topOrderQuery && !haystack.includes(topOrderQuery)) return false;
-                if (query && !haystack.includes(query)) return false;
                 return true;
             }).sort((a, b) => String((b.invoice || {}).date || b.date || '').localeCompare(String((a.invoice || {}).date || a.date || '')));
 
