@@ -72,39 +72,39 @@
        BARRA SUPERIOR UNIFICADA (HEADER + FILTROS EN UNA LÍNEA)
        ========================================================= -->
   <header class="shrink-0 z-30 bg-white/90 dark:bg-exec-bg/95 backdrop-blur-md border-b border-slate-200 dark:border-exec-border">
-    <div class="w-full max-w-[1920px] mx-auto px-3 lg:px-4 py-2 lg:py-0 lg:h-[52px] flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5">
+    <div class="w-full max-w-[1920px] mx-auto px-3 lg:px-5 py-2.5 lg:py-0 lg:min-h-[76px] flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
 
       <!-- Izquierda: Identidad ejecutiva -->
       <div class="flex items-center gap-2.5 min-w-0 shrink-0">
-        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-white font-bold shadow-md shadow-cyan-500/20 shrink-0">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-white font-bold shadow-md shadow-cyan-500/20 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
           </svg>
         </div>
         <div class="truncate">
-          <h1 class="text-sm font-extrabold tracking-wide leading-tight text-slate-900 dark:text-white">
+          <h1 class="text-sm xl:text-base font-extrabold tracking-wide leading-tight text-slate-900 dark:text-white">
             Control Financiero &amp; Operativo
           </h1>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-tight truncate">
+          <p class="text-xs text-slate-500 dark:text-slate-400 leading-tight truncate">
             Informe Gerencial • Mantenimiento
           </p>
         </div>
       </div>
 
-      <!-- Centro: 3 Selectores de filtro integrados + Botón Restablecer -->
-      <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 order-3 lg:order-2 w-full lg:w-auto lg:flex-1 justify-start lg:justify-center">
+      <!-- Centro: 3 Selectores de filtro ampliados (2x) + Botón Restablecer -->
+      <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5 xl:gap-3 order-3 lg:order-2 w-full lg:w-auto lg:flex-1 justify-start lg:justify-center">
         <!-- Año Fiscal -->
-        <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-exec-input border border-slate-200 dark:border-exec-border rounded-lg px-2 py-1">
-          <label for="filterYear" class="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold whitespace-nowrap">Año:</label>
-          <select id="filterYear" class="text-xs font-medium bg-transparent text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer pr-1">
+        <div id="wrapFilterYear" class="h-[52px] flex items-center gap-2.5 bg-slate-50 dark:bg-exec-input border-2 border-slate-200 dark:border-slate-700/80 rounded-xl px-4 shadow-sm transition-colors">
+          <label for="filterYear" class="text-xs uppercase tracking-wider text-slate-500 dark:text-cyan-400 font-extrabold whitespace-nowrap">Año:</label>
+          <select id="filterYear" class="text-base xl:text-[17px] font-extrabold bg-transparent text-slate-900 dark:text-white focus:outline-none cursor-pointer pr-2">
             <option value="2026" class="dark:bg-exec-card">2026 (Actual)</option>
           </select>
         </div>
 
         <!-- Periodo / Mes -->
-        <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-exec-input border border-slate-200 dark:border-exec-border rounded-lg px-2 py-1">
-          <label for="filterMonth" class="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold whitespace-nowrap">Mes:</label>
-          <select id="filterMonth" class="text-xs font-medium bg-transparent text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer pr-1">
+        <div id="wrapFilterMonth" class="h-[52px] flex items-center gap-2.5 bg-slate-50 dark:bg-exec-input border-2 border-slate-200 dark:border-slate-700/80 rounded-xl px-4 shadow-sm transition-colors">
+          <label for="filterMonth" class="text-xs uppercase tracking-wider text-slate-500 dark:text-cyan-400 font-extrabold whitespace-nowrap">Mes:</label>
+          <select id="filterMonth" class="text-base xl:text-[17px] font-extrabold bg-transparent text-slate-900 dark:text-white focus:outline-none cursor-pointer pr-2">
             <option value="ALL" class="dark:bg-exec-card">Todo el Año</option>
             <option value="0" class="dark:bg-exec-card">Enero</option>
             <option value="1" class="dark:bg-exec-card">Febrero</option>
@@ -122,15 +122,15 @@
         </div>
 
         <!-- Centro de Costo / Cliente -->
-        <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-exec-input border border-slate-200 dark:border-exec-border rounded-lg px-2 py-1">
-          <label for="filterClient" class="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold whitespace-nowrap">Cliente:</label>
-          <select id="filterClient" class="text-xs font-medium bg-transparent text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer pr-1 max-w-[165px]">
+        <div id="wrapFilterClient" class="h-[52px] flex items-center gap-2.5 bg-slate-50 dark:bg-exec-input border-2 border-slate-200 dark:border-slate-700/80 rounded-xl px-4 shadow-sm transition-colors">
+          <label for="filterClient" class="text-xs uppercase tracking-wider text-slate-500 dark:text-cyan-400 font-extrabold whitespace-nowrap">Cliente:</label>
+          <select id="filterClient" class="text-base xl:text-[17px] font-extrabold bg-transparent text-slate-900 dark:text-white focus:outline-none cursor-pointer pr-2 max-w-[230px] xl:max-w-[300px]">
             <option value="ALL" class="dark:bg-exec-card">Todos (Consolidado)</option>
           </select>
         </div>
 
         <!-- Botón Restablecer -->
-        <button id="resetFilters" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800/80 dark:hover:bg-slate-700 dark:text-slate-200 border border-slate-200 dark:border-exec-border transition whitespace-nowrap">
+        <button id="resetFilters" type="button" class="h-[52px] px-4 rounded-xl text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800/90 dark:hover:bg-slate-700 dark:text-slate-100 border-2 border-slate-200 dark:border-slate-700/80 transition whitespace-nowrap shadow-sm">
           Restablecer
         </button>
       </div>
@@ -290,7 +290,7 @@
               <h2 class="text-sm font-bold text-slate-900 dark:text-white leading-tight truncate">
                 Evolución Mensual: Proyectado, Facturado y Gastos
               </h2>
-              <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              <p id="monthlyChartSubtitle" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                 Comparativa de meta proyectada, ingresos facturados y costos operativos
               </p>
             </div>
@@ -313,7 +313,7 @@
               <h2 class="text-sm font-bold text-slate-900 dark:text-white leading-tight truncate">
                 Utilidad Neta y Margen (%)
               </h2>
-              <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              <p id="profitChartSubtitle" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                 Desempeño mensual de utilidad operativa neta y porcentaje de rentabilidad
               </p>
             </div>
@@ -1269,44 +1269,105 @@
         }
 
         // =====================================================================
-        // GRÁFICA 1: EVOLUCIÓN MENSUAL (BARRAS AGRUPADAS CON PROYECTADO GRIS)
+        // RESALTAR FILTROS ACTIVOS Y PREPARAR SERIES FILTRADAS PARA GRÁFICAS
+        // =====================================================================
+        const isSingleMonth = monthFilter !== 'ALL';
+        const selMonthIdx = isSingleMonth ? parseInt(monthFilter, 10) : -1;
+
+        const wrapMonth = document.getElementById('wrapFilterMonth');
+        const wrapClient = document.getElementById('wrapFilterClient');
+        if (wrapMonth) {
+          wrapMonth.classList.toggle('border-cyan-500', isSingleMonth);
+          wrapMonth.classList.toggle('dark:border-cyan-400', isSingleMonth);
+          wrapMonth.classList.toggle('bg-cyan-50/70', isSingleMonth);
+          wrapMonth.classList.toggle('dark:bg-cyan-950/40', isSingleMonth);
+        }
+        if (wrapClient) {
+          const hasClient = clientFilter !== 'ALL';
+          wrapClient.classList.toggle('border-cyan-500', hasClient);
+          wrapClient.classList.toggle('dark:border-cyan-400', hasClient);
+          wrapClient.classList.toggle('bg-cyan-50/70', hasClient);
+          wrapClient.classList.toggle('dark:bg-cyan-950/40', hasClient);
+        }
+
+        const chartLabels = isSingleMonth ? [`${fullMonths[selMonthIdx]} ${year}`] : months;
+        const chartProy   = isSingleMonth ? [arrProy[selMonthIdx]]   : arrProy;
+        const chartFact   = isSingleMonth ? [arrFact[selMonthIdx]]   : arrFact;
+        const chartGast   = isSingleMonth ? [arrGast[selMonthIdx]]   : arrGast;
+        const chartUtil   = isSingleMonth ? [arrUtil[selMonthIdx]]   : arrUtil;
+        const chartMargin = isSingleMonth ? [arrMargin[selMonthIdx]] : arrMargin;
+
+        const scopeLabel = `${isSingleMonth ? fullMonths[selMonthIdx] + ' ' + year : 'Año ' + year} • ${clientFilter === 'ALL' ? 'Todos (Consolidado)' : clientFilter}`;
+        const monthlySubEl = document.getElementById('monthlyChartSubtitle');
+        if (monthlySubEl) monthlySubEl.textContent = `Filtro activo: ${scopeLabel}`;
+        const profitSubEl = document.getElementById('profitChartSubtitle');
+        if (profitSubEl) profitSubEl.textContent = `Utilidad y margen • ${scopeLabel}`;
+
+        // =====================================================================
+        // GRÁFICA 1: EVOLUCIÓN MENSUAL (FILTRADA POR PERIODO Y CLIENTE)
         // =====================================================================
         if (monthlyChartInstance) monthlyChartInstance.destroy();
         const ctx1 = document.getElementById('monthlyChart').getContext('2d');
+
+        // Cuando se filtra un solo mes, muestra el valor compacto sobre cada barra para lectura inmediata
+        const singleMonthValuesPlugin = {
+          id: 'singleMonthValuesPlugin',
+          afterDatasetsDraw(chart) {
+            if (!isSingleMonth) return;
+            const { ctx } = chart;
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.font = '700 11px Inter, sans-serif';
+            ctx.fillStyle = isDark ? '#e2e8f0' : '#0f172a';
+            chart.data.datasets.forEach((ds, dsIdx) => {
+              const meta = chart.getDatasetMeta(dsIdx);
+              meta.data.forEach((bar, i) => {
+                const val = ds.data[i];
+                ctx.fillText(formatCompactCOP(val), bar.x, bar.y - 7);
+              });
+            });
+            ctx.restore();
+          }
+        };
+
         monthlyChartInstance = new Chart(ctx1, {
           type: 'bar',
           data: {
-            labels: months,
+            labels: chartLabels,
             datasets: [
               {
                 label: 'Proyectado',
-                data: arrProy,
+                data: chartProy,
                 backgroundColor: isDark ? '#64748b' : '#94a3b8',
-                borderRadius: 4,
-                barPercentage: 0.78,
-                categoryPercentage: 0.78
+                borderRadius: 6,
+                maxBarThickness: isSingleMonth ? 78 : 28,
+                barPercentage: isSingleMonth ? 0.65 : 0.78,
+                categoryPercentage: isSingleMonth ? 0.55 : 0.78
               },
               {
                 label: 'Facturado',
-                data: arrFact,
+                data: chartFact,
                 backgroundColor: '#06b6d4',
-                borderRadius: 4,
-                barPercentage: 0.78,
-                categoryPercentage: 0.78
+                borderRadius: 6,
+                maxBarThickness: isSingleMonth ? 78 : 28,
+                barPercentage: isSingleMonth ? 0.65 : 0.78,
+                categoryPercentage: isSingleMonth ? 0.55 : 0.78
               },
               {
                 label: 'Gastos',
-                data: arrGast,
+                data: chartGast,
                 backgroundColor: '#ec4899',
-                borderRadius: 4,
-                barPercentage: 0.78,
-                categoryPercentage: 0.78
+                borderRadius: 6,
+                maxBarThickness: isSingleMonth ? 78 : 28,
+                barPercentage: isSingleMonth ? 0.65 : 0.78,
+                categoryPercentage: isSingleMonth ? 0.55 : 0.78
               }
             ]
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
+            layout: { padding: { top: isSingleMonth ? 22 : 4 } },
             interaction: { mode: 'index', intersect: false },
             plugins: {
               legend: { display: false },
@@ -1324,9 +1385,10 @@
             scales: {
               x: {
                 grid: { display: false },
-                ticks: { color: textColor, font: { size: 10 } }
+                ticks: { color: textColor, font: { size: isSingleMonth ? 12 : 10, weight: isSingleMonth ? '700' : '500' } }
               },
               y: {
+                beginAtZero: true,
                 grid: { color: gridColor },
                 ticks: {
                   color: textColor,
@@ -1335,11 +1397,12 @@
                 }
               }
             }
-          }
+          },
+          plugins: [singleMonthValuesPlugin]
         });
 
         // =====================================================================
-        // GRÁFICA 2: UTILIDAD NETA Y MARGEN (%) CON ETIQUETAS DIRECTAS
+        // GRÁFICA 2: UTILIDAD NETA Y MARGEN (%) FILTRADA POR PERIODO Y CLIENTE
         // =====================================================================
         if (profitChartInstance) profitChartInstance.destroy();
         const ctxProfit = document.getElementById('profitChart').getContext('2d');
@@ -1357,25 +1420,25 @@
 
             const barMeta = chart.getDatasetMeta(1);
             const barData = chart.data.datasets[1].data;
-            ctx.font = '700 9.5px Inter, sans-serif';
+            ctx.font = isSingleMonth ? '700 12px Inter, sans-serif' : '700 9.5px Inter, sans-serif';
             ctx.fillStyle = '#ffffff';
             barMeta.data.forEach((bar, index) => {
               const val = barData[index];
               const barHeight = Math.abs(bar.base - bar.y);
               if (barHeight > 18 && val !== 0) {
-                const yPos = val >= 0 ? bar.y + 14 : bar.y - 6;
+                const yPos = val >= 0 ? bar.y + (isSingleMonth ? 20 : 14) : bar.y - 6;
                 ctx.fillText(formatCompactCOP(val), bar.x, yPos);
               }
             });
 
             const lineMeta = chart.getDatasetMeta(0);
             const lineData = chart.data.datasets[0].data;
-            ctx.font = '600 9.5px Inter, sans-serif';
+            ctx.font = isSingleMonth ? '700 12px Inter, sans-serif' : '600 9.5px Inter, sans-serif';
             ctx.fillStyle = isDark ? '#e2e8f0' : '#0f172a';
             lineMeta.data.forEach((pt, index) => {
               const pct = lineData[index];
-              if (arrFact[index] > 0 || pct !== 0) {
-                ctx.fillText(`${pct}%`, pt.x, pt.y - 9);
+              if (chartFact[index] > 0 || pct !== 0) {
+                ctx.fillText(`${pct}%`, pt.x, pt.y - 10);
               }
             });
 
@@ -1383,42 +1446,43 @@
           }
         };
 
-        const maxUtil = Math.max(...arrUtil, 1);
-        const minUtil = Math.min(...arrUtil, 0);
-        const maxMarginAxis = Math.max(65, Math.ceil((Math.max(...arrMargin, 0) + 10) / 10) * 10);
-        const minMarginAxis = Math.min(0, Math.floor((Math.min(...arrMargin, 0) - 5) / 10) * 10);
+        const maxUtil = Math.max(...chartUtil, 1);
+        const minUtil = Math.min(...chartUtil, 0);
+        const maxMarginAxis = Math.max(65, Math.ceil((Math.max(...chartMargin, 0) + 12) / 10) * 10);
+        const minMarginAxis = Math.min(0, Math.floor((Math.min(...chartMargin, 0) - 5) / 10) * 10);
 
         profitChartInstance = new Chart(ctxProfit, {
           type: 'bar',
           data: {
-            labels: months,
+            labels: chartLabels,
             datasets: [
               {
                 type: 'line',
                 label: 'Margen (%)',
-                data: arrMargin,
+                data: chartMargin,
                 yAxisID: 'yMargin',
                 borderColor: '#f59e0b',
                 backgroundColor: '#fbbf24',
                 pointBackgroundColor: '#fbbf24',
                 pointBorderColor: '#f59e0b',
-                pointBorderWidth: 1.5,
+                pointBorderWidth: 2,
                 borderWidth: 2.2,
                 tension: 0.35,
-                pointRadius: 3.5,
-                pointHoverRadius: 5.5,
+                pointRadius: isSingleMonth ? 6 : 3.5,
+                pointHoverRadius: isSingleMonth ? 8 : 5.5,
                 order: 1
               },
               {
                 type: 'bar',
                 label: 'Utilidad Neta',
-                data: arrUtil,
+                data: chartUtil,
                 yAxisID: 'yValue',
                 backgroundColor: profitBarGradient,
                 hoverBackgroundColor: '#3b82f6',
-                borderRadius: 4,
-                barPercentage: 0.74,
-                categoryPercentage: 0.85,
+                borderRadius: 6,
+                maxBarThickness: isSingleMonth ? 110 : 42,
+                barPercentage: isSingleMonth ? 0.5 : 0.74,
+                categoryPercentage: isSingleMonth ? 0.5 : 0.85,
                 order: 2
               }
             ]
@@ -1426,7 +1490,7 @@
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            layout: { padding: { top: 20 } },
+            layout: { padding: { top: 24 } },
             interaction: { mode: 'index', intersect: false },
             plugins: {
               legend: { display: false },
@@ -1449,7 +1513,7 @@
             scales: {
               x: {
                 grid: { display: false },
-                ticks: { color: textColor, font: { size: 10 } }
+                ticks: { color: textColor, font: { size: isSingleMonth ? 12 : 10, weight: isSingleMonth ? '700' : '500' } }
               },
               yValue: {
                 display: false,
