@@ -208,24 +208,26 @@ html #app-main .prog-nb:hover,html #app-main .prog-quick button:hover{border-col
     padding-top: 11px !important;
     padding-bottom: 11px !important;
   }
-  /* Anchos proporcionales para las 6 columnas (suma = 100%) */
+  /* Anchos proporcionales para las 7 columnas (suma = 100%) */
   #view-admin-equipment table th:nth-child(1),
-  #view-admin-equipment table td:nth-child(1) { width: 27%; } /* Equipo / Código */
+  #view-admin-equipment table td:nth-child(1) { width: 25%; } /* Equipo / Código */
   #view-admin-equipment table th:nth-child(2),
-  #view-admin-equipment table td:nth-child(2) { width: 17%; } /* Cliente */
+  #view-admin-equipment table td:nth-child(2) { width: 16%; } /* Cliente */
   #view-admin-equipment table th:nth-child(3),
-  #view-admin-equipment table td:nth-child(3) { width: 12%; } /* Tipo */
+  #view-admin-equipment table td:nth-child(3) { width: 11%; } /* Tipo */
   #view-admin-equipment table th:nth-child(4),
-  #view-admin-equipment table td:nth-child(4) { width: 24%; } /* Marca / Modelo / Serial */
+  #view-admin-equipment table td:nth-child(4) { width: 20%; } /* Marca / Modelo / Serial */
   #view-admin-equipment table th:nth-child(5),
-  #view-admin-equipment table td:nth-child(5) { width: 10%; text-align: center; } /* Avance */
+  #view-admin-equipment table td:nth-child(5) { width: 10%; } /* Capacidad */
   #view-admin-equipment table th:nth-child(6),
-  #view-admin-equipment table td:nth-child(6) { width: 10%; text-align: right; white-space: nowrap !important; } /* Acciones */
+  #view-admin-equipment table td:nth-child(6) { width: 9%; text-align: center; } /* Avance */
+  #view-admin-equipment table th:nth-child(7),
+  #view-admin-equipment table td:nth-child(7) { width: 9%; text-align: right; white-space: nowrap !important; } /* Acciones */
 
-  #view-admin-equipment table td:nth-child(6) .inline-flex {
+  #view-admin-equipment table td:nth-child(7) .inline-flex {
     gap: 4px !important;
   }
-  #view-admin-equipment table td:nth-child(6) button {
+  #view-admin-equipment table td:nth-child(7) button {
     width: 2rem !important;
     height: 2rem !important;
     padding: 0 !important;

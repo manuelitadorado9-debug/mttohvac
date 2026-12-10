@@ -6055,7 +6055,7 @@ async function authPedirNuevaClave() {
             const startIdx = (equipmentPager.page - 1) * PAGER_ROWS;
             const pageList = list.slice(startIdx, startIdx + PAGER_ROWS);
             if (!total) {
-                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-400 font-medium">${eqBackgroundLoading ? 'Cargando equipos…' : 'No hay equipos que coincidan con los filtros.'}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-8 text-slate-400 font-medium">${eqBackgroundLoading ? 'Cargando equipos…' : 'No hay equipos que coincidan con los filtros.'}</td></tr>`;
             }
 
             const cleanVal = v => {
@@ -6085,14 +6085,14 @@ async function authPedirNuevaClave() {
 
                 const subMetaHtml = eqCode ? `<div class="eq-sub-row"><span class="eq-code-tag">${esc(eqCode)}</span></div>` : '';
 
-                const specTopParts = [];
-                if (eqBrand) specTopParts.push(`<span class="eq-brand-txt">${esc(eqBrand)}</span>`);
-                if (eqCap) specTopParts.push(`<span class="eq-cap-chip">${esc(eqCap)}</span>`);
-                const specTopHtml = specTopParts.length ? `<div class="eq-spec-top">${specTopParts.join('')}</div>` : '';
+                const specBrandHtml = eqBrand ? `<div class="eq-brand-txt">${esc(eqBrand)}</div>` : '';
                 const specModelHtml = eqModel ? `<div class="eq-model-txt">${esc(eqModel)}</div>` : '';
                 const specSerialHtml = eqSerial ? `<div class="eq-serial-tag" title="Serial"><span class="eq-meta-lbl">SN:</span> ${esc(eqSerial)}</div>` : '';
-                const specCellHtml = (specTopHtml || specModelHtml || specSerialHtml)
-                    ? `<div class="eq-spec-cell">${specTopHtml}${specModelHtml}${specSerialHtml}</div>`
+                const specCellHtml = (specBrandHtml || specModelHtml || specSerialHtml)
+                    ? `<div class="eq-spec-cell">${specBrandHtml}${specModelHtml}${specSerialHtml}</div>`
+                    : '<span class="text-xs text-slate-400">—</span>';
+                const capCellHtml = eqCap
+                    ? `<span class="eq-cap-chip">${esc(eqCap)}</span>`
                     : '<span class="text-xs text-slate-400">—</span>';
 
                 tbody.insertAdjacentHTML('beforeend', `<tr>
@@ -6105,6 +6105,7 @@ async function authPedirNuevaClave() {
                     <td class="eq-client-txt">${esc(eqClientName(e) || '—')}</td>
                     <td><span class="eq-type-badge">${esc(e.type || '—')}</span></td>
                     <td>${specCellHtml}</td>
+                    <td>${capCellHtml}</td>
                     <td>${progressCell}</td>
                     <td class="text-right">
                         <div class="inline-flex gap-1.5">
