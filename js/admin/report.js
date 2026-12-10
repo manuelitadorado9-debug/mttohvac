@@ -370,16 +370,21 @@
     const photos = photosFor(exec, typeKey);
     const useBA = photos.mode === 'ba' || photos.mode === 'ba-extra';
     const photoTitle = `${photoNumber}. ${useBA ? 'REGISTRO FOTOGRÁFICO · ANTES Y DESPUÉS' : 'REGISTRO FOTOGRÁFICO'}`;
+    const needsCorrective = !!(exec && exec.corrective);
+    const eqTitleHtml = needsCorrective
+      ? `<div class="eqt-row"><div class="eqt">${esc(equipmentTitle(item))}</div><span class="eqt-corr-badge">REQUIERE CORRECTIVO</span></div>`
+      : `<div class="eqt">${esc(equipmentTitle(item))}</div>`;
+
     const job = {
       id: 'ph' + index, mode: photos.mode, before: photos.before, after: photos.after, additional: photos.additional || [], all: photos.all,
       title: photoTitle, contTitle: photoTitle + ' (CONTINUACIÓN)',
       cap: (photos.mode === 'ba' || photos.mode === 'ba-extra') ? 2 : 4,   // correctivo: pares ANTES/DESPUÉS y anexos adicionales
       head: headHtml(order), foot: footHtml(),
-      eqTitle: `<div class="eqt">${esc(equipmentTitle(item))}</div>`
+      eqTitle: eqTitleHtml
     };
     jobs.push(job);
 
-    return pageHtml(order, `<div class="eqt">${esc(equipmentTitle(item))}</div>${info}${paramsBox}${middle}<div data-slot="${job.id}"></div>`);
+    return pageHtml(order, `${eqTitleHtml}${info}${paramsBox}${middle}<div data-slot="${job.id}"></div>`);
   }
 
   function buildCoverPage(order, typeKey, type, items) {
@@ -762,6 +767,9 @@ h2{break-after:avoid;page-break-after:avoid}
 .salto{break-before:page;page-break-before:always}
 .fotos img,.ph img{max-width:100%;break-inside:avoid;page-break-inside:avoid;object-fit:contain}
 .eqt{font-size:15px;font-weight:bold;color:#1a2433;margin-bottom:12px;overflow-wrap:anywhere}
+.eqt-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.eqt-row .eqt{margin-bottom:0;flex:1 1 auto;min-width:0}
+.eqt-corr-badge{flex:0 0 auto;background:#dc2626;color:#ffffff;font-size:10px;font-weight:bold;letter-spacing:.7px;padding:5px 12px;border-radius:6px;border:1px solid #991b1b;white-space:nowrap}
 .row .no{color:#94a3b8}
 .ph.has{border:1px solid #d5dde8;background:#fff;overflow:hidden;padding:0}
 .ph-img{width:100%;height:100%;object-fit:contain;display:block}
