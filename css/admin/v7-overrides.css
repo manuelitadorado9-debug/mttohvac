@@ -44,9 +44,142 @@ html #app-main .prog-nb:hover,html #app-main .prog-quick button:hover{border-col
 .dm-actions button.pri{background:linear-gradient(135deg,#14c4b4,#0b9e91);color:#fff;border:0}
 .dm-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.76rem;padding:6px 2px;border-bottom:1px dashed var(--line)}.dm-row:last-child{border-bottom:0}
 /* =====================================================================
-   Catálogo de Equipos HVAC: todas las columnas visibles en una sola vista
-   sin barra horizontal ni superposición de códigos largos
+   Catálogo de Equipos HVAC: vista moderna de 6 columnas amplias
+   con jerarquía tipográfica legible (13.5px / 12px) y sin scroll horizontal
    ===================================================================== */
+#view-admin-equipment .eq-main-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+#view-admin-equipment .eq-name-txt {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+}
+#view-admin-equipment .eq-sub-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+#view-admin-equipment .eq-code-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 700;
+  color: #0f766e;
+  background: rgba(20, 184, 166, 0.09);
+  border: 1px solid rgba(20, 184, 166, 0.22);
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 11.5px;
+}
+#view-admin-equipment .eq-dot {
+  color: #cbd5e1;
+  font-weight: 700;
+}
+#view-admin-equipment .eq-serial-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: #475569;
+  font-size: 11.5px;
+}
+#view-admin-equipment .eq-meta-lbl {
+  font-family: inherit;
+  font-weight: 700;
+  color: #94a3b8;
+  font-size: 10.5px;
+}
+#view-admin-equipment .eq-client-txt {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1.3;
+}
+#view-admin-equipment .eq-type-badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+#view-admin-equipment .eq-spec-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+#view-admin-equipment .eq-spec-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+#view-admin-equipment .eq-brand-txt {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1.25;
+}
+#view-admin-equipment .eq-cap-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  color: #3730a3;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#view-admin-equipment .eq-model-txt {
+  font-size: 12px;
+  color: #64748b;
+  font-weight: 500;
+  line-height: 1.25;
+  word-break: break-word;
+}
+#view-admin-equipment .eq-prog-compact {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 82px;
+  margin: 0 auto;
+}
+
+/* Modo oscuro para el catálogo de equipos */
+[data-theme="dark"] #view-admin-equipment .eq-name-txt { color: #f8fafc; }
+[data-theme="dark"] #view-admin-equipment .eq-client-txt,
+[data-theme="dark"] #view-admin-equipment .eq-brand-txt { color: #e2e8f0; }
+[data-theme="dark"] #view-admin-equipment .eq-code-tag {
+  color: #5eead4;
+  background: rgba(20, 184, 166, 0.14);
+  border-color: rgba(45, 212, 191, 0.28);
+}
+[data-theme="dark"] #view-admin-equipment .eq-serial-tag,
+[data-theme="dark"] #view-admin-equipment .eq-model-txt { color: #94a3b8; }
+[data-theme="dark"] #view-admin-equipment .eq-type-badge {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+[data-theme="dark"] #view-admin-equipment .eq-cap-chip {
+  background: rgba(99, 102, 241, 0.18);
+  border-color: rgba(129, 140, 248, 0.34);
+  color: #c7d2fe;
+}
+
 @media (min-width: 1024px) {
   #view-admin-equipment .overflow-x-auto {
     overflow-x: hidden !important;
@@ -59,64 +192,44 @@ html #app-main .prog-nb:hover,html #app-main .prog-quick button:hover{border-col
   }
   #view-admin-equipment table th,
   #view-admin-equipment table td {
-    padding: 8px 6px !important;
-    font-size: 11px !important;
-    line-height: 1.3 !important;
+    padding: 12px 12px !important;
     white-space: normal !important;
-    overflow: hidden !important;
-    overflow-wrap: anywhere !important;
-    word-break: break-word !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
     vertical-align: middle !important;
     box-sizing: border-box !important;
   }
   #view-admin-equipment table th {
-    font-size: 10px !important;
-    letter-spacing: 0.02em;
+    font-size: 11px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.04em;
+    padding-top: 11px !important;
+    padding-bottom: 11px !important;
   }
-  /* Anchos proporcionales para las 10 columnas (suma = 100%) */
+  /* Anchos proporcionales para las 6 columnas (suma = 100%) */
   #view-admin-equipment table th:nth-child(1),
-  #view-admin-equipment table td:nth-child(1) { width: 15%; word-break: break-all !important; } /* Código */
+  #view-admin-equipment table td:nth-child(1) { width: 29%; } /* Equipo / Código */
   #view-admin-equipment table th:nth-child(2),
-  #view-admin-equipment table td:nth-child(2) { width: 11%; } /* Cliente */
+  #view-admin-equipment table td:nth-child(2) { width: 17%; } /* Cliente */
   #view-admin-equipment table th:nth-child(3),
-  #view-admin-equipment table td:nth-child(3) { width: 15%; } /* Nombre del Equipo */
+  #view-admin-equipment table td:nth-child(3) { width: 12%; } /* Tipo */
   #view-admin-equipment table th:nth-child(4),
-  #view-admin-equipment table td:nth-child(4) { width: 10%; word-break: break-all !important; } /* Serial */
+  #view-admin-equipment table td:nth-child(4) { width: 22%; } /* Marca / Modelo */
   #view-admin-equipment table th:nth-child(5),
-  #view-admin-equipment table td:nth-child(5) { width: 9%; }  /* Tipo */
+  #view-admin-equipment table td:nth-child(5) { width: 10%; text-align: center; } /* Avance */
   #view-admin-equipment table th:nth-child(6),
-  #view-admin-equipment table td:nth-child(6) { width: 8%; }  /* Marca */
-  #view-admin-equipment table th:nth-child(7),
-  #view-admin-equipment table td:nth-child(7) { width: 9%; word-break: break-all !important; } /* Modelo */
-  #view-admin-equipment table th:nth-child(8),
-  #view-admin-equipment table td:nth-child(8) { width: 7%; }  /* Capacidad */
-  #view-admin-equipment table th:nth-child(9),
-  #view-admin-equipment table td:nth-child(9) { width: 7%; text-align: center; } /* Avance */
-  #view-admin-equipment table th:nth-child(10),
-  #view-admin-equipment table td:nth-child(10) { width: 9%; text-align: right; white-space: nowrap !important; overflow: visible !important; } /* Acciones */
+  #view-admin-equipment table td:nth-child(6) { width: 10%; text-align: right; white-space: nowrap !important; } /* Acciones */
 
-  #view-admin-equipment table td:nth-child(5) span {
-    display: inline-block;
-    max-width: 100%;
-    padding: 2px 6px !important;
-    font-size: 10px !important;
-    white-space: normal !important;
+  #view-admin-equipment table td:nth-child(6) .inline-flex {
+    gap: 4px !important;
   }
-  #view-admin-equipment .eq-prog-compact {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
-    width: 100%;
-    max-width: 66px;
-    margin: 0 auto;
-  }
-  #view-admin-equipment table td:nth-child(10) .inline-flex {
-    gap: 2px !important;
-  }
-  #view-admin-equipment table td:nth-child(10) button {
-    width: 1.75rem !important;
-    height: 1.75rem !important;
+  #view-admin-equipment table td:nth-child(6) button {
+    width: 2rem !important;
+    height: 2rem !important;
     padding: 0 !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 }
 /* =====================================================================

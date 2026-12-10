@@ -6055,30 +6055,58 @@ async function authPedirNuevaClave() {
             const startIdx = (equipmentPager.page - 1) * PAGER_ROWS;
             const pageList = list.slice(startIdx, startIdx + PAGER_ROWS);
             if (!total) {
-                tbody.innerHTML = `<tr><td colspan="10" class="text-center py-8 text-slate-400 font-medium">${eqBackgroundLoading ? 'Cargando equipos…' : 'No hay equipos que coincidan con los filtros.'}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-400 font-medium">${eqBackgroundLoading ? 'Cargando equipos…' : 'No hay equipos que coincidan con los filtros.'}</td></tr>`;
             }
+
+            const cleanVal = v => {
+                const s = String(v ?? '').trim();
+                return (!s || s === '-' || /^n\/?a$/i.test(s)) ? '' : s;
+            };
 
             pageList.forEach(e => {
                 const latestProgress = getLatestEquipmentProgress(e);
-                let progressCell = '<span class="text-[11px] text-slate-400" title="Sin intervención registrada">—</span>';
+                let progressCell = '<span class="text-xs text-slate-400" title="Sin intervención registrada">—</span>';
                 if (latestProgress) {
                     const m = latestProgress.metrics;
                     const state = m.total > 0 && m.done === m.total ? 'Completo' : m.done > 0 ? 'En progreso' : 'Pendiente';
                     const barColor = state === 'Completo' ? 'bg-emerald-500' : state === 'En progreso' ? 'bg-amber-500' : 'bg-slate-400';
                     const pillClass = state === 'Completo' ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : state === 'En progreso' ? 'text-amber-700 bg-amber-50 border-amber-200' : 'text-slate-600 bg-slate-100 border-slate-200';
-                    const icon = state === 'Completo' ? '<i class="fa-solid fa-check text-[9px]"></i>' : state === 'En progreso' ? '<i class="fa-solid fa-spinner text-[9px]"></i>' : '<i class="fa-regular fa-clock text-[9px]"></i>';
+                    const icon = state === 'Completo' ? '<i class="fa-solid fa-check text-[10px]"></i>' : state === 'En progreso' ? '<i class="fa-solid fa-spinner text-[10px]"></i>' : '<i class="fa-regular fa-clock text-[10px]"></i>';
                     const tooltip = `${state} (${m.done}/${m.total} ítems) · Orden ${latestProgress.order.id || '—'}${m.missing.length ? ' · Faltan: ' + m.missing.join(', ') : ''}`;
-                    progressCell = `<div title="${esc(tooltip)}" class="eq-prog-compact"><span class="inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full border ${pillClass}">${icon} ${m.percent}%</span><div class="w-full bg-slate-200 rounded-full h-1 overflow-hidden mt-1"><div class="${barColor} h-1 rounded-full" style="width:${m.percent}%"></div></div></div>`;
+                    progressCell = `<div title="${esc(tooltip)}" class="eq-prog-compact"><span class="inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-0.5 rounded-full border ${pillClass}">${icon} ${m.percent}%</span><div class="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden mt-1.5"><div class="${barColor} h-1.5 rounded-full" style="width:${m.percent}%"></div></div></div>`;
                 }
+
+                const eqName = cleanVal(e.name) || cleanVal(e.code) || 'Equipo HVAC';
+                const eqCode = cleanVal(e.code);
+                const eqSerial = cleanVal(e.serial);
+                const eqBrand = cleanVal(e.brand);
+                const eqModel = cleanVal(e.model);
+                const eqCap = cleanVal(e.capacity);
+
+                const subMetaParts = [];
+                if (eqCode) subMetaParts.push(`<span class="eq-code-tag">${esc(eqCode)}</span>`);
+                if (eqSerial) subMetaParts.push(`<span class="eq-serial-tag" title="Serial"><span class="eq-meta-lbl">SN:</span> ${esc(eqSerial)}</span>`);
+                const subMetaHtml = subMetaParts.length ? `<div class="eq-sub-row">${subMetaParts.join('<span class="eq-dot">·</span>')}</div>` : '';
+
+                const specTopParts = [];
+                if (eqBrand) specTopParts.push(`<span class="eq-brand-txt">${esc(eqBrand)}</span>`);
+                if (eqCap) specTopParts.push(`<span class="eq-cap-chip">${esc(eqCap)}</span>`);
+                const specTopHtml = specTopParts.length ? `<div class="eq-spec-top">${specTopParts.join('')}</div>` : '';
+                const specModelHtml = eqModel ? `<div class="eq-model-txt">${esc(eqModel)}</div>` : '';
+                const specCellHtml = (specTopHtml || specModelHtml)
+                    ? `<div class="eq-spec-cell">${specTopHtml}${specModelHtml}</div>`
+                    : '<span class="text-xs text-slate-400">—</span>';
+
                 tbody.insertAdjacentHTML('beforeend', `<tr>
-                    <td class="font-bold font-mono text-teal-700 text-xs">${esc(e.code || '-')}</td>
-                    <td class="font-bold text-slate-800">${esc(eqClientName(e) || '-')}</td>
-                    <td class="font-bold text-slate-900">${esc(e.name || '-')}</td>
-                    <td class="font-mono text-slate-600 text-xs">${esc(e.serial || '-')}</td>
-                    <td><span class="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg text-xs font-semibold">${esc(e.type || '-')}</span></td>
-                    <td class="font-semibold text-slate-700">${esc(e.brand || '-')}</td>
-                    <td class="text-slate-600 text-xs">${esc(e.model || '-')}</td>
-                    <td class="font-medium text-slate-700">${esc(e.capacity || '-')}</td>
+                    <td>
+                        <div class="eq-main-cell">
+                            <div class="eq-name-txt">${esc(eqName)}</div>
+                            ${subMetaHtml}
+                        </div>
+                    </td>
+                    <td class="eq-client-txt">${esc(eqClientName(e) || '—')}</td>
+                    <td><span class="eq-type-badge">${esc(e.type || '—')}</span></td>
+                    <td>${specCellHtml}</td>
                     <td>${progressCell}</td>
                     <td class="text-right">
                         <div class="inline-flex gap-1.5">
