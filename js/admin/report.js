@@ -370,9 +370,10 @@
     const photos = photosFor(exec, typeKey);
     const useBA = photos.mode === 'ba' || photos.mode === 'ba-extra';
     const photoTitle = `${photoNumber}. ${useBA ? 'REGISTRO FOTOGRÁFICO · ANTES Y DESPUÉS' : 'REGISTRO FOTOGRÁFICO'}`;
+    const WARN_ICON_URI = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABfElEQVR42u2YMW7CQBBF8RcNEseIcpRUdNQ5CCfgIKnpqHKUiGMgpUyqRMg2y2LP/pn1/l+Zbbx//pv1MquVJEmSo877zY/n+xHBvGcR0DqBiIK+FwUiwDv9t8PWlQJXAv7M3xZh8QV4lDKbAninf+/3IguQmy6TAkRI35MCREufTQGipO9FASKmz6QATPO56TIvR7oKR0ufTUHzBHRe6b+8vw7WLh9fg7XP4/X/eXf67hZBwJj51Hp1Z8Cc3mefBfoKRE6fQYEIiJ5+aQpEQA3pl6QA1uaZsngvSqbkMU+gF4CBfslW0CFYW/rWFIiAGtO3pEAEeKQ/NvhIrZekYO1V+SlmQxAQofctKdBQ1Cv9/vzPoiWmDFAxxfxcjQ0/rQeiufvF3J6zMG9VhCn7Ajv9aH+XwUyf/UUwIaDW9HP3D3b6qdPe6nL0zD7hkf6Y0ZI3w5SPrrZbn/W9AEvt/Vw/YPV+1C9C10L6t+q3ggYiLaXfgj9JkiRJekK/HDe9QBp4KyYAAAAASUVORK5CYII=';
     const needsCorrective = !!(exec && exec.corrective);
     const eqTitleHtml = needsCorrective
-      ? `<div class="eqt-row"><div class="eqt">${esc(equipmentTitle(item))}</div><span class="eqt-corr-badge">REQUIERE CORRECTIVO</span></div>`
+      ? `<div class="eqt-row"><div class="eqt">${esc(equipmentTitle(item))}</div><div class="eqt-corr-wrap"><div class="eqt-corr-ring"><div class="eqt-corr-badge"><img class="eqt-corr-ico" src="${WARN_ICON_URI}" alt="!"><span>REQUIERE CORRECTIVO</span></div></div></div></div>`
       : `<div class="eqt">${esc(equipmentTitle(item))}</div>`;
 
     const job = {
@@ -769,7 +770,10 @@ h2{break-after:avoid;page-break-after:avoid}
 .eqt{font-size:15px;font-weight:bold;color:#1a2433;margin-bottom:12px;overflow-wrap:anywhere}
 .eqt-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .eqt-row .eqt{margin-bottom:0;flex:1 1 auto;min-width:0}
-.eqt-corr-badge{flex:0 0 auto;background:#dc2626;color:#ffffff;font-size:10px;font-weight:bold;letter-spacing:.7px;padding:5px 12px;border-radius:6px;border:1px solid #991b1b;white-space:nowrap}
+.eqt-corr-wrap{flex:0 0 auto;background:#b91c1c;padding:2px;border-radius:8px}
+.eqt-corr-ring{background:#f59e0b;padding:1.5px;border-radius:6.5px}
+.eqt-corr-badge{display:flex;align-items:center;gap:6px;background:#dc2626;color:#ffffff;font-size:9.5px;font-weight:bold;letter-spacing:.6px;padding:4px 11px 4px 8px;border-radius:5px;white-space:nowrap;line-height:1.1}
+.eqt-corr-ico{width:13px;height:13px;display:block;flex:0 0 13px;object-fit:contain}
 .row .no{color:#94a3b8}
 .ph.has{border:1px solid #d5dde8;background:#fff;overflow:hidden;padding:0}
 .ph-img{width:100%;height:100%;object-fit:contain;display:block}
