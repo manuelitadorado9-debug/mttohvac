@@ -8581,19 +8581,44 @@ async function authPedirNuevaClave() {
             const tbody = document.getElementById('manual-invoices-table-body');
             const summary = document.getElementById('manual-invoices-summary');
             if (!tbody || !summary) return;
+
+            // Filtros globales de la barra superior de Facturación (aplican a ambos listados)
+            const topOrderQuery = (document.getElementById('billing-filter-order')?.value || '').trim().toLocaleLowerCase('es-CO');
+            const topClientFilter = document.getElementById('billing-filter-client')?.value || 'ALL';
+            const topStatus = document.getElementById('billing-filter-status')?.value || 'ALL';
+            const topExecMonth = document.getElementById('billing-filter-exec-month')?.value || '';
+            const topBilledMonth = document.getElementById('billing-filter-billed-month')?.value || '';
+            const topTypeFilter = document.getElementById('billing-filter-type')?.value || 'ALL';
+
+            // Filtros propios del panel de facturas históricas / manuales
             const query = (document.getElementById('manual-invoices-search')?.value || '').trim().toLocaleLowerCase('es-CO');
-            const clientFilter = document.getElementById('manual-invoices-filter-client')?.value || 'ALL';
-            const monthFilter = document.getElementById('manual-invoices-filter-month')?.value || '';
+            const localClientFilter = document.getElementById('manual-invoices-filter-client')?.value || 'ALL';
+            const localMonthFilter = document.getElementById('manual-invoices-filter-month')?.value || '';
+
             const all = hvacManualInvoicesRead();
-            const visible = all.filter(item => {
+            const visible = topStatus === 'PENDING' ? [] : all.filter(item => {
                 const inv = item.invoice || {};
                 const clientName = hvacManualInvoiceClientName(item);
-                if (clientFilter !== 'ALL' && !matchesClientFilter(clientName, clientFilter)) return false;
-                if (monthFilter && billingMonthKey(inv.date || item.date) !== monthFilter) return false;
-                const haystack = [clientName, hvacMaintenanceTypeLabel(hvacManualInvoiceMaintenanceType(item)), item.concept, inv.number, inv.date].join(' ').toLocaleLowerCase('es-CO');
-                return !query || haystack.includes(query);
+                const itemType = hvacManualInvoiceMaintenanceType(item);
+                const itemMonth = billingMonthKey(inv.date || item.date);
+
+                // 1) Aplicar filtros superiores
+                if (topClientFilter !== 'ALL' && !matchesClientFilter(clientName, topClientFilter)) return false;
+                if (topTypeFilter !== 'ALL' && itemType !== topTypeFilter) return false;
+                if (topBilledMonth && itemMonth !== topBilledMonth) return false;
+                if (!topBilledMonth && topExecMonth && itemMonth !== topExecMonth) return false;
+
+                // 2) Aplicar filtros locales
+                if (localClientFilter !== 'ALL' && !matchesClientFilter(clientName, localClientFilter)) return false;
+                if (localMonthFilter && itemMonth !== localMonthFilter) return false;
+
+                const haystack = [clientName, hvacMaintenanceTypeLabel(itemType), item.concept, inv.number, inv.date].join(' ').toLocaleLowerCase('es-CO');
+                if (topOrderQuery && !haystack.includes(topOrderQuery)) return false;
+                if (query && !haystack.includes(query)) return false;
+                return true;
             }).sort((a, b) => String((b.invoice || {}).date || b.date || '').localeCompare(String((a.invoice || {}).date || a.date || '')));
-            const total = all.reduce((acc, item) => {
+
+            const total = visible.reduce((acc, item) => {
                 const inv = item.invoice || {};
                 acc.amount += Number(inv.amount || 0);
                 acc.expenses += Number(inv.expenses || 0);
@@ -8601,7 +8626,7 @@ async function authPedirNuevaClave() {
             }, { amount: 0, expenses: 0 });
             const fmt = value => '$ ' + fmtMiles(Number(value || 0), 0);
             summary.innerHTML = `
-                <div class="rounded-xl border border-indigo-100 bg-indigo-50/70 p-3"><span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700">Facturas manuales</span><p class="text-xl font-black text-indigo-900 mt-1">${all.length}</p></div>
+                <div class="rounded-xl border border-indigo-100 bg-indigo-50/70 p-3"><span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700">Facturas manuales</span><p class="text-xl font-black text-indigo-900 mt-1">${visible.length}</p></div>
                 <div class="rounded-xl border border-slate-200 bg-slate-50 p-3"><span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Valor facturado</span><p class="text-lg font-black text-slate-900 mt-1">${fmt(total.amount)}</p></div>
                 <div class="rounded-xl border border-rose-100 bg-rose-50 p-3"><span class="text-[10px] font-bold uppercase tracking-wider text-rose-700">Gastos reales</span><p class="text-lg font-black text-rose-700 mt-1">${fmt(total.expenses)}</p></div>`;
             tbody.innerHTML = '';
