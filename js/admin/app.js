@@ -6594,6 +6594,35 @@ async function authPedirNuevaClave() {
             if (inp) inp.value = '';
             if (box) box.classList.add('hidden');
             if (btn) btn.classList.remove('hidden');
+            const sSel = document.getElementById('hub-eq-status-select');
+            const sBox = document.getElementById('hub-eq-status-box');
+            const sBtn = document.getElementById('hub-eq-status-toggle');
+            if (sSel) sSel.value = 'ALL';
+            if (sBox) sBox.classList.add('hidden');
+            if (sBtn) sBtn.classList.remove('hidden');
+        }
+
+        function toggleHubStatusFilter(open) {
+            const sel = document.getElementById('hub-eq-status-select');
+            const box = document.getElementById('hub-eq-status-box');
+            const btn = document.getElementById('hub-eq-status-toggle');
+            if (!box || !btn) return;
+            if (open) {
+                btn.classList.add('hidden');
+                box.classList.remove('hidden');
+                if (sel) sel.focus();
+            } else {
+                const hadFilter = sel && sel.value !== 'ALL';
+                if (sel) sel.value = 'ALL';
+                box.classList.add('hidden');
+                btn.classList.remove('hidden');
+                if (hadFilter) onHubStatusFilterChange();
+            }
+        }
+
+        function onHubStatusFilterChange() {
+            const order = workOrders.find(o => String(o.id) === String(currentExecOrderId));
+            if (order) renderOrderHubEquipments(order);
         }
 
         function toggleHubEquipmentSearch(open) {
@@ -6761,6 +6790,17 @@ async function authPedirNuevaClave() {
                 }
             });
 
+            const statusFilter = document.getElementById('hub-eq-status-select')?.value || 'ALL';
+            if (statusFilter !== 'ALL') {
+                displayList = displayList.filter(({ exec, isDone }) => {
+                    const isInProgress = !isDone && !!(exec && typeof exec === 'object' && (exec.timestamp || exec.status || exec.partial));
+                    if (statusFilter === 'DONE') return isDone;
+                    if (statusFilter === 'IN_PROGRESS') return isInProgress;
+                    if (statusFilter === 'PENDING') return !isDone && !isInProgress;
+                    return true;
+                });
+            }
+
             const searchQuery = normText(document.getElementById('hub-eq-search-input')?.value || '');
             if (searchQuery) {
                 displayList = displayList.filter(({ eq, exec }) => {
@@ -6773,8 +6813,8 @@ async function authPedirNuevaClave() {
             }
 
             if (displayList.length === 0) {
-                const msg = searchQuery
-                    ? "No se encontraron equipos que coincidan con la búsqueda."
+                const msg = (searchQuery || statusFilter !== 'ALL')
+                    ? "No se encontraron equipos que coincidan con el filtro aplicado."
                     : (currentHubTab === 'correctivos'
                         ? "No hay equipos con novedades correctivas registrados en esta rutina."
                         : "No hay equipos asignados a esta orden. Usa el botón 'Agregar Equipo'.");
