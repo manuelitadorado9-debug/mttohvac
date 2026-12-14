@@ -9,6 +9,7 @@
         'clients-table-body',
         'planning-table-body',
         'agenda-table-body',
+        'agenda-closed-table-body',
         'financial-table-body'
     ];
     var states = Object.create(null);

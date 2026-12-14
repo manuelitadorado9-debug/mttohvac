@@ -3525,6 +3525,7 @@ async function authPedirNuevaClave() {
             filterIds.forEach(id => fill(id, '<option value="ALL">Todos los Clientes</option>', filterOptions));
             populateFinancialClientDropdown();
             populateBillingClientDropdowns();
+            if (typeof populateAgendaClientDropdown === 'function') populateAgendaClientDropdown();
             formIds.forEach(id => fill(id, '<option value="">-- Selecciona un Cliente --</option>', formOptions));
             // Histórico: el filtro solo muestra los clientes del directorio (Gestión de Clientes), agrupados por raíz.
             if (officialNames.length) {
@@ -3692,8 +3693,9 @@ async function authPedirNuevaClave() {
         }
         function dashOrdersGo(page) { dashOrdersPage = page; renderDashOrdersPage(); }
 
-        // ===== CORRECTIVOS AGRUPADOS POR CLIENTE Y POR EQUIPO (MULTI-REVISIÓN) =====
+        // ===== CORRECTIVOS AGRUPADOS POR CLIENTE Y POR EQUIPO (MULTI-REVISIÓN + FILTROS + CERRADOS) =====
         let currentCorrClientItemId = null;
+        let agendaClosedOpen = false;
 
         function corrEsc(v) {
             return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3703,6 +3705,27 @@ async function authPedirNuevaClave() {
         }
         function findOpenCorrItem(client) {
             return agendaItems.find(x => x.type === 'CORRECTIVO' && sameClient(x.client, client) && x.status !== 'Cerrado');
+        }
+
+        // Badge visual del origen de un ítem CORRECTIVO coherente con su estado real (nunca "PENDIENTE" si ya está Cerrado)
+        function corrOriginBadgeMeta(item, pendCount) {
+            const isClosed = String((item && item.status) || '') === 'Cerrado';
+            if (isClosed) {
+                return {
+                    cls: 'inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 w-fit',
+                    html: '<i class="fa-solid fa-circle-check text-emerald-600"></i> CORRECTIVO CERRADO'
+                };
+            }
+            if (pendCount <= 0) {
+                return {
+                    cls: 'inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 w-fit',
+                    html: '<i class="fa-solid fa-check"></i> CORRECTIVO GESTIONADO'
+                };
+            }
+            return {
+                cls: 'inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 border border-amber-300 w-fit',
+                html: '<i class="fa-solid fa-triangle-exclamation"></i> CORRECTIVO PENDIENTE'
+            };
         }
 
         // Resuelve la identidad canónica del equipo (agrupa aunque un registro traiga ID y otro traiga código)
@@ -3839,13 +3862,22 @@ async function authPedirNuevaClave() {
             return groups;
         }
 
-        function corrRefreshItem(item) {
+        function corrFormatSummaryDescription(item) {
             const groups = corrGroupEquipments(item);
             const eqs = item.correctiveEquipments || [];
+            if (String(item.status || '') === 'Cerrado') {
+                return `${groups.length} equipo(s) · gestión cerrada` + (eqs.length !== groups.length ? ` (${eqs.length} revisiones)` : '');
+            }
             const pendRev = eqs.filter(e => e.state === 'Pendiente').length;
             const restRev = eqs.length - pendRev;
-            item.description = `${groups.length} equipo(s) · ${pendRev} revisión(es) pendiente(s)` + (restRev > 0 ? ` · ${restRev} gestionada(s)` : '');
-            item.date = new Date().toISOString().split('T')[0];
+            return `${groups.length} equipo(s) · ${pendRev} revisión(es) pendiente(s)` + (restRev > 0 ? ` · ${restRev} gestionada(s)` : '');
+        }
+
+        function corrRefreshItem(item, preserveDate = false) {
+            item.description = corrFormatSummaryDescription(item);
+            if (!preserveDate || !item.date) {
+                item.date = new Date().toISOString().split('T')[0];
+            }
         }
 
         function corrAutoStatus(item) {
@@ -3855,6 +3887,7 @@ async function authPedirNuevaClave() {
             const prog = eqs.filter(e => e.state === 'Programado').length;
             if (pend > 0) { if (item.status === 'Programado') item.status = 'Pendiente por gestionar'; }
             else item.status = prog > 0 ? 'Programado' : 'Cerrado';
+            item.description = corrFormatSummaryDescription(item);
         }
 
         // Llamada al guardar intervención: 1 contenedor por cliente, revisiones independientes por (equipo + orden)
@@ -3924,7 +3957,7 @@ async function authPedirNuevaClave() {
             if (currentCorrClientItemId) renderCorrectiveClientModal();
         }
 
-        // Migra ítems individuales de campo (AG-CORR-...) y unifica contenedores abiertos del mismo cliente sin perder revisiones PRE/REV
+        // Migra ítems individuales de campo (AG-CORR-...), unifica contenedores abiertos del mismo cliente y sanea descripciones de los Cerrados
         function migrateLegacyCorrectiveItems() {
             let dirty = false;
 
@@ -3941,7 +3974,6 @@ async function authPedirNuevaClave() {
                     (code && e.code === code && sameClient(eqClientName(e), old.client))
                 ) || (code ? equipmentCatalog.find(e => e.code === code) : null);
 
-                // Recupera fecha exacta de la ejecución dentro de la orden si está disponible
                 let execTimestamp = '';
                 if (linkedOrder && linkedOrder.executions) {
                     const ex = (eq && (linkedOrder.executions[eq.id] || linkedOrder.executions[eq.code])) ||
@@ -3993,14 +4025,25 @@ async function authPedirNuevaClave() {
                 dirty = true;
             });
 
-            // Unificar si existían varios contenedores CORRECTIVO abiertos del mismo cliente y normalizar sus equipos/revisiones
+            // Unificar contenedores abiertos del mismo cliente y normalizar también los Cerrados (sin mezclarlos con los abiertos)
             const openMasters = [];
             agendaItems.slice().forEach(it => {
-                if (!it || it.type !== 'CORRECTIVO' || it.status === 'Cerrado') return;
+                if (!it || it.type !== 'CORRECTIVO') return;
+                if (it.status === 'Cerrado') {
+                    const normChanged = corrNormalizeItemEquipments(it);
+                    const expectedDesc = corrFormatSummaryDescription(it);
+                    if (normChanged || it.description !== expectedDesc) {
+                        it.description = expectedDesc;
+                        dirty = true;
+                    }
+                    return;
+                }
                 const master = openMasters.find(m => sameClient(m.client, it.client));
                 if (!master) {
-                    if (corrNormalizeItemEquipments(it)) {
-                        corrRefreshItem(it);
+                    const normChanged = corrNormalizeItemEquipments(it);
+                    const expectedDesc = corrFormatSummaryDescription(it);
+                    if (normChanged || it.description !== expectedDesc) {
+                        corrRefreshItem(it, true);
                         corrAutoStatus(it);
                         dirty = true;
                     }
@@ -4018,66 +4061,231 @@ async function authPedirNuevaClave() {
             if (dirty) corrPersist();
         }
 
-        function renderAgendaModule() {
-            const tbody = document.getElementById('agenda-table-body');
-            if (!tbody) return;
-            migrateLegacyCorrectiveItems();
-            tbody.innerHTML = '';
+        // ----- Filtros y panel desplegable de Cerrados en Agenda de Gestión -----
+        function populateAgendaClientDropdown() {
+            const el = document.getElementById('agenda-filter-client');
+            if (!el) return;
+            const prev = el.value || 'ALL';
+            const groups = new Map();
+            const allNames = [
+                ...getOfficialClientNames(),
+                ...(agendaItems || []).map(it => it && it.client).filter(Boolean)
+            ];
+            allNames.forEach(raw => {
+                const clean = cleanSpaces(raw);
+                if (!clean) return;
+                const official = findClientRecord(clean);
+                const canonical = (official && cleanSpaces(official.name)) || clean;
+                const key = clientRootKey(canonical);
+                if (key && !groups.has(key)) groups.set(key, clientRootLabel(canonical));
+            });
+            const options = [...groups.entries()]
+                .sort((a, b) => compareClientNames(a[1], b[1]))
+                .map(([key, label]) => `<option value="${corrEsc(key)}">${corrEsc(label)}</option>`).join('');
+            el.innerHTML = '<option value="ALL">Todos los Clientes</option>' + options;
+            el.value = [...el.options].some(o => o.value === prev) ? prev : 'ALL';
+        }
 
-            if (agendaItems.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-400 font-medium">No hay elementos en la agenda de gestión actualmente.</td></tr>`;
+        function getAgendaFilters() {
+            return {
+                search: normText((document.getElementById('agenda-filter-search') || {}).value || ''),
+                clientKey: (document.getElementById('agenda-filter-client') || {}).value || 'ALL',
+                type: (document.getElementById('agenda-filter-type') || {}).value || 'ALL',
+                status: (document.getElementById('agenda-filter-status') || {}).value || 'ALL',
+                month: String((document.getElementById('agenda-filter-month') || {}).value || '').trim()
+            };
+        }
+
+        function agendaMatchesCommonFilters(item, f) {
+            if (!item) return false;
+            if (!matchesClientFilter(item.client, f.clientKey)) return false;
+            const isCorr = item.type === 'CORRECTIVO';
+            if (f.type === 'CORRECTIVO' && !isCorr) return false;
+            if (f.type === 'MANUAL' && isCorr) return false;
+            if (f.month) {
+                const matchItemDate = String(item.date || '').startsWith(f.month);
+                const matchRevDate = isCorr && (item.correctiveEquipments || []).some(p => String((p && p.reportedAt) || '').startsWith(f.month));
+                if (!matchItemDate && !matchRevDate) return false;
+            }
+            if (f.search) {
+                const parts = [item.id, item.client, item.origin, item.description, item.status, item.date];
+                if (isCorr) {
+                    (item.correctiveEquipments || []).forEach(p => {
+                        if (!p) return;
+                        parts.push(p.code, p.name, p.serial, p.orderId, p.scheduledOrderId, p.desc);
+                    });
+                }
+                const haystack = normText(parts.filter(Boolean).join(' '));
+                if (!haystack.includes(f.search)) return false;
+            }
+            return true;
+        }
+
+        function agendaClearFilters() {
+            const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+            setVal('agenda-filter-search', '');
+            setVal('agenda-filter-client', 'ALL');
+            setVal('agenda-filter-type', 'ALL');
+            setVal('agenda-filter-status', 'ALL');
+            setVal('agenda-filter-month', '');
+            renderAgendaModule();
+        }
+
+        function handleAgendaStatusFilterChange() {
+            const st = (document.getElementById('agenda-filter-status') || {}).value || 'ALL';
+            if (st === 'Cerrado') agendaClosedOpen = true;
+            renderAgendaModule();
+        }
+
+        function syncAgendaClosedAccordionUI() {
+            const card = document.getElementById('agenda-closed-card');
+            const head = document.getElementById('agenda-closed-header');
+            const body = document.getElementById('agenda-closed-body');
+            const lbl = document.getElementById('agenda-closed-toggle-label');
+            const topBtn = document.getElementById('agenda-top-closed-btn');
+            if (card) card.classList.toggle('is-open', agendaClosedOpen);
+            if (head) head.setAttribute('aria-expanded', agendaClosedOpen ? 'true' : 'false');
+            if (body) body.classList.toggle('hidden', !agendaClosedOpen);
+            if (lbl) lbl.textContent = agendaClosedOpen ? 'Ocultar cerrados' : 'Mostrar cerrados';
+            if (topBtn) topBtn.classList.toggle('is-open', agendaClosedOpen);
+        }
+
+        function toggleAgendaClosedSection(scrollToSection = false) {
+            const stFilter = document.getElementById('agenda-filter-status');
+            if (stFilter && stFilter.value === 'Cerrado' && agendaClosedOpen) {
+                stFilter.value = 'ALL';
+                agendaClosedOpen = false;
+                renderAgendaModule();
                 return;
             }
+            agendaClosedOpen = !agendaClosedOpen;
+            syncAgendaClosedAccordionUI();
+            if (agendaClosedOpen && scrollToSection) {
+                const card = document.getElementById('agenda-closed-card');
+                if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }
 
-            agendaItems.forEach(item => {
-                let badgeColor = 'bg-slate-100 text-slate-700';
-                if (item.status === 'Pendiente por gestionar') badgeColor = 'bg-amber-50 text-amber-700 border border-amber-200';
-                if (item.status === 'Propuesta enviada') badgeColor = 'bg-indigo-50 text-indigo-700 border border-indigo-200';
-                if (item.status === 'Aprobado') badgeColor = 'bg-emerald-50 text-emerald-700 border border-emerald-200';
-                if (item.status === 'Programado') badgeColor = 'bg-purple-50 text-purple-700 border border-purple-200';
-                if (item.status === 'Cerrado') badgeColor = 'bg-slate-100 text-slate-500';
+        function reopenAgendaItem(id) {
+            const item = agendaItems.find(x => x.id === id);
+            if (!item) return;
+            item.status = 'Pendiente por gestionar';
+            if (item.type === 'CORRECTIVO') corrRefreshItem(item, true);
+            corrPersist();
+            renderAgendaModule();
+            if (currentCorrClientItemId === id) renderCorrectiveClientModal();
+            showToast(`Ítem de ${item.client} reabierto en la bandeja activa.`);
+        }
 
-                if (item.type === 'CORRECTIVO') {
-                    const groups = corrGroupEquipments(item);
-                    const eqs = item.correctiveEquipments || [];
-                    const pend = eqs.filter(e => e.state === 'Pendiente').length;
-                    const tag = pend > 0
-                        ? `<span class="inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 border border-amber-300 w-fit"><i class="fa-solid fa-triangle-exclamation"></i> CORRECTIVO PENDIENTE</span>`
-                        : `<span class="inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 w-fit"><i class="fa-solid fa-check"></i> CORRECTIVO GESTIONADO</span>`;
-                    const subLabel = eqs.length !== groups.length
-                        ? `${corrEsc(item.id)} · ${esc(groups.length)} equipo(s) · ${esc(eqs.length)} revisiones`
-                        : `${corrEsc(item.id)} · ${esc(groups.length)} equipo(s)`;
-                    tbody.insertAdjacentHTML('beforeend', `<tr class="cursor-pointer hover:bg-amber-50/40" onclick="openCorrectiveClientModal('${escJs(item.id)}')">
-                        <td><div class="flex flex-col gap-1">${tag}<span class="font-mono text-[10px] text-slate-500">${subLabel}</span></div></td>
-                        <td class="font-bold text-slate-900">${corrEsc(item.client)}</td>
-                        <td class="text-xs text-slate-700 max-w-xs truncate">${corrEsc(item.description)}</td>
-                        <td class="text-xs text-slate-500">${esc(item.date || '-')}</td>
-                        <td><span class="text-[10px] font-bold px-2.5 py-1 rounded-full ${badgeColor}">${esc(item.status)}</span></td>
-                        <td class="text-right">
-                            <div class="inline-flex gap-1.5">
-                                <button onclick="event.stopPropagation(); openCorrectiveClientModal('${escJs(item.id)}')" class="btn-teal text-xs py-1.5 px-3"><i class="fa-solid fa-list-check"></i> Ver equipos</button>
-                                <button onclick="event.stopPropagation(); deleteAgendaItem('${escJs(item.id)}')" class="p-2 text-rose-600 hover:bg-rose-50 rounded-xl transition"><i class="fa-solid fa-trash"></i></button>
-                            </div>
-                        </td>
-                    </tr>`);
-                    return;
-                }
+        function agendaBuildRowHtml(item) {
+            const isClosed = String(item.status || '') === 'Cerrado';
+            let badgeColor = 'bg-slate-100 text-slate-700';
+            if (item.status === 'Pendiente por gestionar') badgeColor = 'bg-amber-50 text-amber-700 border border-amber-200';
+            if (item.status === 'Propuesta enviada') badgeColor = 'bg-indigo-50 text-indigo-700 border border-indigo-200';
+            if (item.status === 'Aprobado') badgeColor = 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+            if (item.status === 'Programado') badgeColor = 'bg-purple-50 text-purple-700 border border-purple-200';
+            if (isClosed) badgeColor = 'bg-slate-100 text-slate-500 border border-slate-200';
 
-                tbody.insertAdjacentHTML('beforeend', `<tr>
-                    <td class="font-semibold text-xs text-slate-600">${esc(item.origin || 'Manual')}</td>
-                    <td class="font-bold text-slate-900">${esc(item.client)}</td>
-                    <td class="text-xs text-slate-700 max-w-xs truncate">${esc(item.description)}</td>
+            if (item.type === 'CORRECTIVO') {
+                const groups = corrGroupEquipments(item);
+                const eqs = item.correctiveEquipments || [];
+                const pend = eqs.filter(e => e.state === 'Pendiente').length;
+                const badgeMeta = corrOriginBadgeMeta(item, pend);
+                const tag = `<span class="${badgeMeta.cls}">${badgeMeta.html}</span>`;
+                const subLabel = eqs.length !== groups.length
+                    ? `${corrEsc(item.id)} · ${esc(groups.length)} equipo(s) · ${esc(eqs.length)} revisiones`
+                    : `${corrEsc(item.id)} · ${esc(groups.length)} equipo(s)`;
+                return `<tr class="cursor-pointer hover:bg-amber-50/40" onclick="openCorrectiveClientModal('${escJs(item.id)}')">
+                    <td><div class="flex flex-col gap-1">${tag}<span class="font-mono text-[10px] text-slate-500">${subLabel}</span></div></td>
+                    <td class="font-bold text-slate-900">${corrEsc(item.client)}</td>
+                    <td class="text-xs text-slate-700 max-w-xs truncate">${corrEsc(corrFormatSummaryDescription(item))}</td>
                     <td class="text-xs text-slate-500">${esc(item.date || '-')}</td>
                     <td><span class="text-[10px] font-bold px-2.5 py-1 rounded-full ${badgeColor}">${esc(item.status)}</span></td>
                     <td class="text-right">
                         <div class="inline-flex gap-1.5">
-                            ${item.status === 'Aprobado' ? `<button onclick="openScheduleAgendaModal('${escJs(item.id)}')" class="btn-teal text-xs py-1.5 px-3"><i class="fa-solid fa-calendar-plus"></i> Programar</button>` : ''}
-                            <button onclick="openAgendaItemModal('${escJs(item.id)}')" class="p-2 text-blue-600 hover:bg-blue-50 rounded-xl transition"><i class="fa-solid fa-pen"></i></button>
-                            <button onclick="deleteAgendaItem('${escJs(item.id)}')" class="p-2 text-rose-600 hover:bg-rose-50 rounded-xl transition"><i class="fa-solid fa-trash"></i></button>
+                            <button type="button" onclick="event.stopPropagation(); openCorrectiveClientModal('${escJs(item.id)}')" class="btn-teal text-xs py-1.5 px-3"><i class="fa-solid fa-list-check"></i> Ver equipos</button>
+                            ${isClosed ? `<button type="button" onclick="event.stopPropagation(); reopenAgendaItem('${escJs(item.id)}')" class="p-2 text-teal-700 hover:bg-teal-50 rounded-xl transition" title="Reabrir pendiente"><i class="fa-solid fa-rotate-left"></i></button>` : ''}
+                            <button type="button" onclick="event.stopPropagation(); deleteAgendaItem('${escJs(item.id)}')" class="p-2 text-rose-600 hover:bg-rose-50 rounded-xl transition" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
                         </div>
                     </td>
-                </tr>`);
-            });
+                </tr>`;
+            }
+
+            return `<tr>
+                <td class="font-semibold text-xs text-slate-600">${esc(item.origin || 'Manual')}</td>
+                <td class="font-bold text-slate-900">${esc(item.client)}</td>
+                <td class="text-xs text-slate-700 max-w-xs truncate">${esc(item.description)}</td>
+                <td class="text-xs text-slate-500">${esc(item.date || '-')}</td>
+                <td><span class="text-[10px] font-bold px-2.5 py-1 rounded-full ${badgeColor}">${esc(item.status)}</span></td>
+                <td class="text-right">
+                    <div class="inline-flex gap-1.5">
+                        ${item.status === 'Aprobado' ? `<button type="button" onclick="openScheduleAgendaModal('${escJs(item.id)}')" class="btn-teal text-xs py-1.5 px-3"><i class="fa-solid fa-calendar-plus"></i> Programar</button>` : ''}
+                        ${isClosed ? `<button type="button" onclick="reopenAgendaItem('${escJs(item.id)}')" class="p-2 text-teal-700 hover:bg-teal-50 rounded-xl transition" title="Reabrir ítem"><i class="fa-solid fa-rotate-left"></i></button>` : ''}
+                        <button type="button" onclick="openAgendaItemModal('${escJs(item.id)}')" class="p-2 text-blue-600 hover:bg-blue-50 rounded-xl transition" title="Editar"><i class="fa-solid fa-pen"></i></button>
+                        <button type="button" onclick="deleteAgendaItem('${escJs(item.id)}')" class="p-2 text-rose-600 hover:bg-rose-50 rounded-xl transition" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
+                    </div>
+                </td>
+            </tr>`;
+        }
+
+        function renderAgendaModule() {
+            const tbody = document.getElementById('agenda-table-body');
+            if (!tbody) return;
+            migrateLegacyCorrectiveItems();
+            populateAgendaClientDropdown();
+
+            const closedTbody = document.getElementById('agenda-closed-table-body');
+            const activeCard = document.getElementById('agenda-active-card');
+            const f = getAgendaFilters();
+            const hasActiveFilter = !!(f.search || f.clientKey !== 'ALL' || f.type !== 'ALL' || f.month || (f.status !== 'ALL' && f.status !== 'Cerrado'));
+
+            const sortedAll = (agendaItems || []).slice().sort((a, b) =>
+                String((b && b.date) || '').localeCompare(String((a && a.date) || '')) ||
+                String((b && b.id) || '').localeCompare(String((a && a.id) || ''), 'es', { numeric: true })
+            );
+
+            const matchedCommon = sortedAll.filter(item => agendaMatchesCommonFilters(item, f));
+            const closedList = matchedCommon.filter(item => String(item.status || '') === 'Cerrado');
+            let activeList = matchedCommon.filter(item => String(item.status || '') !== 'Cerrado');
+
+            if (f.status !== 'ALL' && f.status !== 'Cerrado') {
+                activeList = activeList.filter(item => String(item.status || '') === f.status);
+            }
+
+            // Actualizar contadores de Cerrados (botón superior + barra desplegable)
+            const topCountEl = document.getElementById('agenda-top-closed-count');
+            const accCountEl = document.getElementById('agenda-closed-badge');
+            if (topCountEl) topCountEl.textContent = String(closedList.length);
+            if (accCountEl) accCountEl.textContent = String(closedList.length);
+
+            // Si filtra específicamente por "Solo cerrados", ocultar la tarjeta de activos y abrir la lista de cerrados
+            if (activeCard) activeCard.classList.toggle('hidden', f.status === 'Cerrado');
+            if (f.status === 'Cerrado') agendaClosedOpen = true;
+            syncAgendaClosedAccordionUI();
+
+            // Renderizar tabla principal (solo ítems activos / no cerrados)
+            tbody.innerHTML = '';
+            if (activeList.length === 0) {
+                const emptyMsg = hasActiveFilter
+                    ? 'No hay pendientes activos que coincidan con los filtros seleccionados.'
+                    : 'No hay elementos activos pendientes por gestionar en la agenda.';
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-400 font-medium">${emptyMsg}</td></tr>`;
+            } else {
+                tbody.innerHTML = activeList.map(agendaBuildRowHtml).join('');
+            }
+
+            // Renderizar tabla desplegable de Cerrados
+            if (closedTbody) {
+                closedTbody.innerHTML = '';
+                if (closedList.length === 0) {
+                    const closedEmptyMsg = (f.search || f.clientKey !== 'ALL' || f.type !== 'ALL' || f.month)
+                        ? 'No hay ítems cerrados que coincidan con los filtros aplicados.'
+                        : 'Aún no hay ítems cerrados en el historial de la agenda.';
+                    closedTbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-400 font-medium">${closedEmptyMsg}</td></tr>`;
+                } else {
+                    closedTbody.innerHTML = closedList.map(agendaBuildRowHtml).join('');
+                }
+            }
         }
 
         // ----- Vista detallada del cliente (Agrupada por equipo, con revisiones y fechas independientes) -----
@@ -4088,7 +4296,6 @@ async function authPedirNuevaClave() {
             document.getElementById('corrective-client-modal-backdrop').classList.remove('hidden');
             renderCorrectiveClientModal();
 
-            // Carga equipos del cliente en segundo plano si faltaban en memoria, para agrupar ID/código con precisión
             if (navigator.onLine) {
                 try {
                     const beforeCount = equipmentCatalog.length;
@@ -4096,7 +4303,7 @@ async function authPedirNuevaClave() {
                     if (currentCorrClientItemId === id) {
                         const changed = corrNormalizeItemEquipments(item);
                         if (changed || equipmentCatalog.length !== beforeCount) {
-                            if (changed) { corrRefreshItem(item); corrPersist(); renderAgendaModule(); }
+                            if (changed) { corrRefreshItem(item, true); corrPersist(); renderAgendaModule(); }
                             renderCorrectiveClientModal();
                         }
                     }
@@ -4129,17 +4336,28 @@ async function authPedirNuevaClave() {
             const item = agendaItems.find(x => x.id === currentCorrClientItemId);
             if (!item) { closeCorrectiveClientModal(); return; }
 
+            const isItemClosed = String(item.status || '') === 'Cerrado';
             const groups = corrGroupEquipments(item);
             const eqs = item.correctiveEquipments || [];
-            const pend = eqs.filter(e => e.state === 'Pendiente').length;
+            const pend = isItemClosed ? 0 : eqs.filter(e => e.state === 'Pendiente').length;
             const prog = eqs.filter(e => e.state === 'Programado').length;
             const res = eqs.filter(e => e.state === 'Resuelto').length;
 
+            const modalBadge = document.getElementById('corr-modal-badge');
+            if (modalBadge) {
+                const bm = corrOriginBadgeMeta(item, pend);
+                modalBadge.className = bm.cls;
+                modalBadge.innerHTML = bm.html;
+            }
+
             document.getElementById('corr-modal-client').innerText = item.client;
-            document.getElementById('corr-modal-summary').innerText =
-                `${groups.length} equipo(s) · ${eqs.length} revisión(es) · ${pend} pendiente(s) · ${prog} programada(s) · ${res} resuelta(s)`;
+            document.getElementById('corr-modal-summary').innerText = isItemClosed
+                ? `${groups.length} equipo(s) · ${eqs.length} revisión(es) · seguimiento cerrado`
+                : `${groups.length} equipo(s) · ${eqs.length} revisión(es) · ${pend} pendiente(s) · ${prog} programada(s) · ${res} resuelta(s)`;
             document.getElementById('corr-modal-status').value = item.status;
-            document.getElementById('corr-modal-schedule-btn').classList.toggle('hidden', pend === 0);
+            document.getElementById('corr-modal-schedule-btn').classList.toggle('hidden', pend === 0 || isItemClosed);
+            const selectAllBtn = document.getElementById('corr-modal-select-all-btn');
+            if (selectAllBtn) selectAllBtn.classList.toggle('hidden', pend === 0 || isItemClosed);
 
             const list = document.getElementById('corr-modal-list');
             if (!groups.length) {
@@ -4150,7 +4368,8 @@ async function authPedirNuevaClave() {
             const stateStyle = {
                 'Pendiente': 'bg-amber-50 text-amber-700 border border-amber-200',
                 'Programado': 'bg-purple-50 text-purple-700 border border-purple-200',
-                'Resuelto': 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                'Resuelto': 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+                'Cerrado': 'bg-slate-100 text-slate-600 border border-slate-200'
             };
 
             list.innerHTML = groups.map(group => {
@@ -4165,16 +4384,18 @@ async function authPedirNuevaClave() {
                         : ((ord && ord.date) ? String(ord.date).split('T')[0] : '—');
                     const rt = corrRoutineTypeBadge(p);
                     const rKey = p.revKey || corrBuildRevKey(p, item.client);
+                    const displayState = (isItemClosed && p.state === 'Pendiente') ? 'Cerrado' : p.state;
+                    const canAct = !isItemClosed && p.state === 'Pendiente';
 
                     return `<div class="p-3 bg-slate-50 border border-slate-200/80 rounded-xl">
                         <div class="flex items-start gap-3">
-                            ${p.state === 'Pendiente'
+                            ${canAct
                                 ? `<input type="checkbox" value="${esc(rKey)}" class="corr-eq-checkbox rounded text-teal-600 w-4 h-4 mt-1" checked title="Seleccionar esta revisión para programar">`
                                 : '<span class="w-4"></span>'}
                             <div class="flex-1 min-w-0">
                                 <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
                                     <span class="text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${rt.cls}">${corrEsc(rt.label)}</span>
-                                    <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${stateStyle[p.state] || stateStyle['Pendiente']}">${corrEsc(p.state)}</span>
+                                    <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${stateStyle[displayState] || stateStyle['Pendiente']}">${corrEsc(displayState)}</span>
                                     <span><strong class="text-slate-800">Orden origen:</strong> ${corrEsc(p.orderId || '—')}</span>
                                     <span><strong class="text-slate-800">Fecha:</strong> ${corrEsc(reported)}</span>
                                 </div>
@@ -4183,8 +4404,8 @@ async function authPedirNuevaClave() {
                             </div>
                             <div class="flex flex-col gap-1.5 shrink-0">
                                 ${p.orderId ? `<button type="button" onclick="openOrderHub('${escJs(p.orderId)}')" class="px-2.5 py-1.5 text-[11px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition"><i class="fa-solid fa-folder-open"></i> Orden</button>` : ''}
-                                ${p.state === 'Pendiente' ? `<button type="button" onclick="scheduleSingleCorrectiveRevision('${escJs(item.id)}', '${escJs(rKey)}')" class="px-2.5 py-1.5 text-[11px] font-bold bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-100 rounded-lg transition" title="Programar correctivo solo para esta revisión"><i class="fa-solid fa-calendar-plus"></i> Programar</button>` : ''}
-                                ${p.state !== 'Resuelto' ? `<button type="button" onclick="resolveCorrectiveEquipment('${escJs(item.id)}', '${escJs(rKey)}')" class="px-2.5 py-1.5 text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition"><i class="fa-solid fa-check"></i> Resuelto</button>` : ''}
+                                ${canAct ? `<button type="button" onclick="scheduleSingleCorrectiveRevision('${escJs(item.id)}', '${escJs(rKey)}')" class="px-2.5 py-1.5 text-[11px] font-bold bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-100 rounded-lg transition" title="Programar correctivo solo para esta revisión"><i class="fa-solid fa-calendar-plus"></i> Programar</button>` : ''}
+                                ${!isItemClosed && p.state !== 'Resuelto' ? `<button type="button" onclick="resolveCorrectiveEquipment('${escJs(item.id)}', '${escJs(rKey)}')" class="px-2.5 py-1.5 text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition"><i class="fa-solid fa-check"></i> Resuelto</button>` : ''}
                             </div>
                         </div>
                     </div>`;
@@ -4227,9 +4448,13 @@ async function authPedirNuevaClave() {
             const item = agendaItems.find(x => x.id === currentCorrClientItemId);
             if (!item) return;
             item.status = document.getElementById('corr-modal-status').value;
+            corrRefreshItem(item, true);
             corrPersist();
+            renderCorrectiveClientModal();
             renderAgendaModule();
-            showToast("Estado del pendiente actualizado.");
+            showToast(item.status === 'Cerrado'
+                ? "Seguimiento cerrado y movido a la lista de cerrados."
+                : "Estado del pendiente actualizado.");
         }
 
         function scheduleSingleCorrectiveRevision(itemId, revKey) {
@@ -4284,12 +4509,14 @@ async function authPedirNuevaClave() {
             localStorage.setItem('HVAC_AGENDA_BACKUP', JSON.stringify(agendaItems));
             renderAgendaModule();
             closeAgendaItemModal();
-            showToast("Agenda actualizada correctamente.");
+            showToast(status === 'Cerrado'
+                ? "Ítem guardado en la lista de cerrados."
+                : "Agenda actualizada correctamente.");
         }
 
         function deleteAgendaItem(id) {
             const target = agendaItems.find(x => x.id === id);
-            if (target && target.type === 'CORRECTIVO' && !confirm(`Se eliminará el pendiente de correctivos de ${target.client} con ${(target.correctiveEquipments || []).length} revisión(es). ¿Continuar?`)) return;
+            if (target && target.type === 'CORRECTIVO' && !confirm(`Se eliminará el registro de correctivos de ${target.client} con ${(target.correctiveEquipments || []).length} revisión(es). ¿Continuar?`)) return;
             agendaItems = agendaItems.filter(x => x.id !== id);
             localStorage.setItem('HVAC_AGENDA_BACKUP', JSON.stringify(agendaItems));
             renderAgendaModule();

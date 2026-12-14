@@ -33,7 +33,7 @@
 
 <link id="v5-overrides" rel="stylesheet" href="css/admin/v5-overrides.css?v=f0">
 <link id="v6-overrides" rel="stylesheet" href="css/admin/v6-overrides.css?v=f0">
-<link id="v7-overrides" rel="stylesheet" href="css/admin/v7-overrides.css?v=f7">
+<link id="v7-overrides" rel="stylesheet" href="css/admin/v7-overrides.css?v=f8">
 <link id="orders-table-css" rel="stylesheet" href="css/admin/orders-table.css?v=2">
 
 <link id="nav-qr-css" rel="stylesheet" href="css/admin/nav-qr-css.css?v=f0">
@@ -404,14 +404,62 @@
 
         <!-- VIEW: AGENDA DE GESTIÓN (PENDIENTES Y SOLICITUDES) -->
         <section id="view-admin-agenda" class="hidden space-y-4">
-            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm page-head flex items-center justify-between flex-wrap gap-4">
-                <div>
-                    <h2 class="text-base font-black text-slate-900 tracking-tight">Agenda de Gestión (Pendientes y Solicitudes)</h2>
-                    <p class="text-xs text-slate-500 mt-0.5">Seguimiento de novedades en campo, proyectos y solicitudes de clientes.</p>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm page-head agenda-page-head">
+                <div class="agenda-head-top">
+                    <div class="agenda-head-copy">
+                        <h2 class="text-base font-black text-slate-900 tracking-tight">Agenda de Gestión (Pendientes y Solicitudes)</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Seguimiento de novedades en campo, proyectos y solicitudes de clientes.</p>
+                    </div>
+                    <div class="agenda-head-actions">
+                        <button type="button" id="agenda-top-closed-btn" onclick="toggleAgendaClosedSection(true)" class="agenda-closed-top-btn" title="Ver u ocultar los ítems ya cerrados">
+                            <i class="fa-solid fa-box-archive"></i>
+                            <span>Cerrados</span>
+                            <span id="agenda-top-closed-count" class="agenda-closed-top-pill">0</span>
+                        </button>
+                        <button type="button" onclick="openAgendaItemModal(null)" class="btn-teal text-xs"><i class="fa-solid fa-plus"></i> <span>Nuevo Ítem en Agenda</span></button>
+                    </div>
                 </div>
-                <button onclick="openAgendaItemModal(null)" class="btn-teal text-xs"><i class="fa-solid fa-plus"></i> Nuevo Ítem en Agenda</button>
+                <div class="agenda-filter-bar" aria-label="Filtros de agenda de gestión">
+                    <div class="billing-field">
+                        <label for="agenda-filter-search">Buscar</label>
+                        <input type="search" id="agenda-filter-search" oninput="renderAgendaModule()" placeholder="Cliente, equipo, orden o novedad…" class="input-box font-semibold text-xs">
+                    </div>
+                    <div class="billing-field">
+                        <label for="agenda-filter-client">Cliente</label>
+                        <select id="agenda-filter-client" onchange="renderAgendaModule()" class="input-box font-bold text-xs">
+                            <option value="ALL" selected>Todos los Clientes</option>
+                        </select>
+                    </div>
+                    <div class="billing-field">
+                        <label for="agenda-filter-type">Tipo / Origen</label>
+                        <select id="agenda-filter-type" onchange="renderAgendaModule()" class="input-box font-bold text-xs">
+                            <option value="ALL" selected>Todos</option>
+                            <option value="CORRECTIVO">Correctivos de rutinas</option>
+                            <option value="MANUAL">Solicitudes / Manual</option>
+                        </select>
+                    </div>
+                    <div class="billing-field">
+                        <label for="agenda-filter-status">Estado</label>
+                        <select id="agenda-filter-status" onchange="handleAgendaStatusFilterChange()" class="input-box font-bold text-xs">
+                            <option value="ALL" selected>Todos los activos</option>
+                            <option value="Pendiente por gestionar">Pendiente por gestionar</option>
+                            <option value="Propuesta enviada">Propuesta enviada</option>
+                            <option value="Aprobado">Aprobado</option>
+                            <option value="Programado">Programado</option>
+                            <option value="Cerrado">Solo cerrados</option>
+                        </select>
+                    </div>
+                    <div class="billing-field">
+                        <label for="agenda-filter-month">Mes registro</label>
+                        <input type="month" id="agenda-filter-month" onchange="renderAgendaModule()" class="input-box font-bold text-xs">
+                    </div>
+                    <div class="billing-field billing-field-action">
+                        <button type="button" onclick="agendaClearFilters()" class="billing-clear-btn" title="Limpiar todos los filtros"><i class="fa-solid fa-xmark"></i><span>Limpiar</span></button>
+                    </div>
+                </div>
             </div>
-            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+
+            <div id="agenda-active-card" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
                 <div class="overflow-x-auto">
                     <table>
                         <thead>
@@ -426,6 +474,41 @@
                         </thead>
                         <tbody id="agenda-table-body"></tbody>
                     </table>
+                </div>
+            </div>
+
+            <!-- LISTA DESPLEGABLE DE ÍTEMS CERRADOS / GESTIONADOS -->
+            <div id="agenda-closed-card" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden agenda-closed-card">
+                <div id="agenda-closed-header" role="button" tabindex="0" aria-expanded="false" onclick="toggleAgendaClosedSection()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleAgendaClosedSection();}" class="agenda-closed-head">
+                    <div class="agenda-closed-head-left">
+                        <span class="agenda-closed-chev"><i class="fa-solid fa-chevron-right"></i></span>
+                        <div class="min-w-0">
+                            <div class="agenda-closed-title">
+                                <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                                <span>Cerrados / Historial gestionado</span>
+                                <span id="agenda-closed-badge" class="agenda-closed-count">0</span>
+                            </div>
+                            <p class="agenda-closed-sub">Ítems marcados como cerrados · haz clic para desplegar u ocultar la lista.</p>
+                        </div>
+                    </div>
+                    <span id="agenda-closed-toggle-label" class="agenda-closed-toggle-txt">Mostrar cerrados</span>
+                </div>
+                <div id="agenda-closed-body" class="hidden agenda-closed-body">
+                    <div class="overflow-x-auto">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>ID / Origen</th>
+                                    <th>Cliente</th>
+                                    <th>Descripción / Novedad</th>
+                                    <th>Fecha Registro</th>
+                                    <th>Estado</th>
+                                    <th class="text-right">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="agenda-closed-table-body"></tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </section>
@@ -1430,7 +1513,7 @@
         <div class="modal-card max-w-3xl">
             <div class="flex items-start justify-between border-b pb-3.5 mb-4 gap-3">
                 <div>
-                    <span class="inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 border border-amber-300"><i class="fa-solid fa-triangle-exclamation"></i> CORRECTIVO PENDIENTE</span>
+                    <span id="corr-modal-badge" class="inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 border border-amber-300"><i class="fa-solid fa-triangle-exclamation"></i> CORRECTIVO PENDIENTE</span>
                     <h3 id="corr-modal-client" class="font-black text-slate-900 text-sm mt-2"></h3>
                     <p id="corr-modal-summary" class="text-xs text-slate-500 mt-0.5"></p>
                 </div>
@@ -1447,7 +1530,7 @@
                         <option value="Cerrado">Cerrado</option>
                     </select>
                 </div>
-                <button type="button" onclick="toggleSelectAllCheckboxes('.corr-eq-checkbox', this)" class="text-[11px] font-bold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 px-2.5 py-1 rounded-lg transition"><i class="fa-solid fa-check-double mr-1"></i> Seleccionar todos</button>
+                <button type="button" id="corr-modal-select-all-btn" onclick="toggleSelectAllCheckboxes('.corr-eq-checkbox', this)" class="text-[11px] font-bold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 px-2.5 py-1 rounded-lg transition"><i class="fa-solid fa-check-double mr-1"></i> Seleccionar todos</button>
             </div>
             <div id="corr-modal-list" class="space-y-2.5 max-h-[50vh] overflow-y-auto pr-1"></div>
             <div class="flex justify-end gap-2.5 pt-4 mt-3 border-t border-slate-100 flex-wrap">
@@ -2224,12 +2307,12 @@
         </div>
     </div>
 
-    <script src="js/admin/app.js?v=20261214_1"></script>
+    <script src="js/admin/app.js?v=20261214_2"></script>
     <!-- Capa de interfaz (solo presentación): no altera la lógica ni los datos de la aplicación -->
     <script src="js/admin/nav-tabs.js?v=f2"></script>
 
     <script src="js/admin/double-click-guard.js?v=f0"></script>
-<script id="client-side-pagination" src="js/admin/pagination.js?v=f1"></script>
+<script id="client-side-pagination" src="js/admin/pagination.js?v=f2"></script>
 
 <script id="attendance-module" src="js/admin/attendance.js?v=f0"></script>
 
