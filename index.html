@@ -58,7 +58,7 @@
 </head>
 <body class="min-h-screen flex flex-col antialiased">
 
-    <div id="toast-container" class="fixed top-4 right-4 z-[10006] flex flex-col gap-2 pointer-events-none"></div>
+    <div id="toast-container" class="fixed top-4 right-4 z-[10030] flex flex-col gap-2 pointer-events-none" style="z-index: 10030;"></div>
     <div id="app-processing-overlay" role="status" aria-live="polite" aria-hidden="true">
         <div class="processing-card"><span class="processing-spinner" aria-hidden="true"></span><span id="app-processing-label">Procesando información…</span></div>
     </div>
@@ -1041,7 +1041,7 @@
     </main>
 
     <!-- MODAL: ORDER HUB -->
-    <div id="order-hub-modal-backdrop" class="modal-backdrop hidden">
+    <div id="order-hub-modal-backdrop" class="modal-backdrop hidden" style="z-index: 10003;">
         <div class="modal-card max-w-4xl">
             <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-4">
                 <div>
@@ -1128,7 +1128,7 @@
     </div>
 
     <!-- MODAL: AGREGAR EQUIPO AL JOB DE MANTENIMIENTO -->
-    <div id="add-eq-job-modal-backdrop" class="modal-backdrop hidden" style="z-index: 10003;">
+    <div id="add-eq-job-modal-backdrop" class="modal-backdrop hidden" style="z-index: 10004;">
         <div class="modal-card max-w-md">
             <div class="flex items-center justify-between border-b pb-3.5 mb-4">
                 <h3 class="font-black text-slate-900 text-sm">Agregar Equipo a la Orden</h3>
@@ -1315,7 +1315,7 @@
     </div>
 
     <!-- MODAL: PROGRAMAR DESDE LA AGENDA DE GESTIÓN (CORRECTIVOS / PROYECTOS) -->
-    <div id="schedule-agenda-modal-backdrop" class="modal-backdrop hidden" style="z-index: 10003;">
+    <div id="schedule-agenda-modal-backdrop" class="modal-backdrop hidden" style="z-index: 10004;">
         <div class="modal-card max-w-xl">
             <div class="flex items-center justify-between border-b pb-3.5 mb-4">
                 <h3 class="font-black text-slate-900 text-sm">Programar Orden Independiente (Desde Agenda)</h3>
@@ -1650,7 +1650,7 @@
     </div>
 
     <!-- MODAL: VISOR DE COMPROBANTE -->
-    <div id="receipt-viewer-modal-backdrop" class="modal-backdrop hidden" style="z-index: 10004;">
+    <div id="receipt-viewer-modal-backdrop" class="modal-backdrop hidden" style="z-index: 10005;">
         <div class="modal-card max-w-lg text-center">
             <div class="flex items-center justify-between border-b pb-3.5 mb-4">
                 <h3 class="font-black text-slate-900 text-sm">Comprobante de Gasto</h3>
@@ -1666,7 +1666,7 @@
     </div>
 
     <!-- MODAL: GLOBAL SIGNATURE -->
-    <div id="global-signature-modal-backdrop" class="modal-backdrop hidden" style="z-index: 10002;">
+    <div id="global-signature-modal-backdrop" class="modal-backdrop hidden" style="z-index: 10005;">
         <div class="modal-card max-w-lg">
             <div class="flex items-center justify-between border-b pb-3.5 mb-4">
                 <h3 class="font-black text-slate-900 text-sm flex items-center gap-2"><i class="fa-solid fa-signature text-teal-600"></i> Cierre de Rutina y Firma del Cliente</h3>
@@ -1701,7 +1701,7 @@
     </div>
 
     <!-- MODAL: EQUIPMENT EXECUTION FORM -->
-    <div id="exec-equipment-modal-backdrop" class="modal-backdrop hidden" style="z-index: 10001;">
+    <div id="exec-equipment-modal-backdrop" class="modal-backdrop hidden" style="z-index: 10004;">
         <div class="modal-card max-w-2xl">
             <div class="flex items-center justify-between border-b pb-4 mb-4">
                 <div>
@@ -1796,7 +1796,7 @@
     </div>
 
     <!-- MODAL: HISTORIAL / TRAZABILIDAD INDIVIDUAL DE EQUIPO -->
-    <div id="equipment-history-modal-backdrop" class="modal-backdrop hidden" style="z-index: 10003;">
+    <div id="equipment-history-modal-backdrop" class="modal-backdrop hidden" style="z-index: 10004;">
         <div class="modal-card max-w-2xl">
             <div class="flex items-center justify-between border-b pb-3.5 mb-4">
                 <div>
@@ -2224,7 +2224,7 @@
         </div>
     </div>
 
-    <script src="js/admin/app.js?v=20261210_14"></script>
+    <script src="js/admin/app.js?v=20261214_1"></script>
     <!-- Capa de interfaz (solo presentación): no altera la lógica ni los datos de la aplicación -->
     <script src="js/admin/nav-tabs.js?v=f2"></script>
 

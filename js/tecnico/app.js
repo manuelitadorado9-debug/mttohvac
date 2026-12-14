@@ -3059,25 +3059,43 @@ async function authPedirNuevaClave() {
             if (eq && eq.code) order.executions[eq.code] = execData;
 
             if (corrective) {
-                // Evita crear una tarea correctiva duplicada cada vez que se guarda un avance.
+                // Evita crear una tarea correctiva duplicada dentro de la misma orden cada vez que se guarda un avance.
                 let agendaItem = execData.correctiveAgendaId
                     ? agendaItems.find(item => item.id === execData.correctiveAgendaId)
                     : null;
+                const eqCode = eq ? eq.code : String(currentExecEqId || '');
+                const repIso = execData.timestamp || new Date().toISOString();
                 if (!agendaItem) {
                     agendaItem = {
-                        id: `AG-CORR-${Date.now()}`,
-                        origin: `Orden ${order.id} (Equipo ${eq ? eq.code : ''})`,
+                        id: `AG-CORR-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+                        origin: `Orden ${order.id} (Equipo ${eqCode})`,
                         client: order.client,
                         status: 'Pendiente por gestionar',
-                        description: `[Correctivo Equipo ${eq ? eq.code : ''}] ${correctiveDesc || 'Sin descripción'}`,
-                        date: new Date().toISOString().split('T')[0]
+                        description: `[Correctivo Equipo ${eqCode}] ${correctiveDesc || 'Sin descripción'}`,
+                        date: repIso.split('T')[0],
+                        reportedAt: repIso,
+                        orderId: order.id,
+                        eqKey: (eq && eq.id) || currentExecEqId,
+                        code: eqCode,
+                        routineType
                     };
                     agendaItems.push(agendaItem);
                     execData.correctiveAgendaId = agendaItem.id;
                 } else {
-                    agendaItem.description = `[Correctivo Equipo ${eq ? eq.code : ''}] ${correctiveDesc || 'Sin descripción'}`;
+                    agendaItem.description = `[Correctivo Equipo ${eqCode}] ${correctiveDesc || 'Sin descripción'}`;
+                    agendaItem.date = repIso.split('T')[0];
+                    agendaItem.reportedAt = repIso;
+                    agendaItem.orderId = order.id;
+                    agendaItem.routineType = routineType;
                 }
                 localStorage.setItem('HVAC_AGENDA_BACKUP', JSON.stringify(agendaItems));
+            } else if (execData.correctiveAgendaId) {
+                const beforeLen = agendaItems.length;
+                agendaItems = agendaItems.filter(item => !(item && item.id === execData.correctiveAgendaId && item.status !== 'Programado' && item.status !== 'Cerrado'));
+                execData.correctiveAgendaId = null;
+                if (agendaItems.length !== beforeLen) {
+                    localStorage.setItem('HVAC_AGENDA_BACKUP', JSON.stringify(agendaItems));
+                }
             }
 
             persistOrderLocallyAndSync(order);

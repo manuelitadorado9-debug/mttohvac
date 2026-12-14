@@ -2019,7 +2019,7 @@ async function authPedirNuevaClave() {
             'admin-users': { tables: ['hvac_users'], state: [] },
             'admin-planning': { tables: ['hvac_orders', 'hvac_clients'], state: ['HVAC_PROJECTIONS_BACKUP'] }, // los equipos se piden por cliente al programar
             'admin-staff-prog': { tables: ['hvac_users', 'hvac_clients', 'hvac_orders'], state: [] },
-            'admin-agenda': { tables: [], state: ['HVAC_AGENDA_BACKUP'] },
+            'admin-agenda': { tables: ['hvac_orders', 'hvac_clients'], state: ['HVAC_AGENDA_BACKUP'] },
             'admin-caja': { tables: ['hvac_clients'], state: ['HVAC_CAJA_BACKUP', 'HVAC_LEGALIZATIONS_BACKUP'] },
             'admin-history': { tables: ['hvac_clients'], state: ['HVAC_FORMS_CONFIG_BACKUP'], historyPage: true },      // órdenes: solo las más recientes, por páginas
             'admin-equipment': { tables: ['hvac_clients'], state: ['HVAC_FORMS_CONFIG_BACKUP'], equipmentsProgressive: true }, // equipos: por páginas
@@ -3692,7 +3692,7 @@ async function authPedirNuevaClave() {
         }
         function dashOrdersGo(page) { dashOrdersPage = page; renderDashOrdersPage(); }
 
-        // ===== CORRECTIVOS AGRUPADOS POR CLIENTE =====
+        // ===== CORRECTIVOS AGRUPADOS POR CLIENTE Y POR EQUIPO (MULTI-REVISIÓN) =====
         let currentCorrClientItemId = null;
 
         function corrEsc(v) {
@@ -3704,13 +3704,150 @@ async function authPedirNuevaClave() {
         function findOpenCorrItem(client) {
             return agendaItems.find(x => x.type === 'CORRECTIVO' && sameClient(x.client, client) && x.status !== 'Cerrado');
         }
-        function corrRefreshItem(item) {
+
+        // Resuelve la identidad canónica del equipo (agrupa aunque un registro traiga ID y otro traiga código)
+        function corrResolveEquipmentMeta(rawEntry, clientName) {
+            const rawKey = String((rawEntry && rawEntry.eqKey) || '').trim();
+            const rawCode = String((rawEntry && rawEntry.code) || '').trim();
+            const cat = equipmentCatalog.find(e =>
+                (rawKey && String(e.id) === rawKey) ||
+                (rawCode && String(e.code) === rawCode && (!clientName || eqBelongsToClient(e, clientName))) ||
+                (rawKey && String(e.code) === rawKey && (!clientName || eqBelongsToClient(e, clientName)))
+            ) || equipmentCatalog.find(e =>
+                (rawCode && String(e.code) === rawCode) || (rawKey && String(e.code) === rawKey)
+            ) || null;
+
+            const canonicalEqKey = cat ? String(cat.id) : (rawKey || rawCode || 'SIN-CODIGO');
+            const code = (cat && cat.code) || rawCode || rawKey || 'SIN-CODIGO';
+            const groupKey = cleanSpaces(code || canonicalEqKey).toUpperCase();
+            return {
+                cat,
+                eqKey: canonicalEqKey,
+                code,
+                groupKey,
+                name: (cat && cat.name) || (rawEntry && rawEntry.name) || '—',
+                type: (cat && cat.type) || (rawEntry && rawEntry.type) || '',
+                serial: (cat && cat.serial) || (rawEntry && rawEntry.serial) || '—'
+            };
+        }
+
+        // Clave única por revisión = Equipo + Orden origen (conserva PRE y REV por separado con sus fechas)
+        function corrBuildRevKey(entry, clientName) {
+            const meta = corrResolveEquipmentMeta(entry, clientName);
+            const ord = cleanSpaces((entry && entry.orderId) || '').toUpperCase();
+            const repDate = (entry && entry.reportedAt) ? String(entry.reportedAt).split('T')[0] : '';
+            const suffix = ord || repDate || 'MANUAL';
+            return `${meta.groupKey}::${suffix}`;
+        }
+
+        // Consolida duplicados exactos (mismo equipo + misma orden) conservando múltiples revisiones de órdenes distintas
+        function corrNormalizeItemEquipments(item) {
+            if (!item || item.type !== 'CORRECTIVO') return false;
+            const rawList = Array.isArray(item.correctiveEquipments) ? item.correctiveEquipments : [];
+            const map = new Map();
+            let changed = false;
+
+            rawList.forEach(entry => {
+                if (!entry) { changed = true; return; }
+                const meta = corrResolveEquipmentMeta(entry, item.client);
+                const linkedOrd = entry.orderId ? workOrders.find(o => String(o.id) === String(entry.orderId)) : null;
+                const resolvedReportedAt = entry.reportedAt || (linkedOrd && linkedOrd.date) || '';
+                const resolvedRoutineType = entry.routineType || (linkedOrd && (linkedOrd.tipoRutina || linkedOrd.maintenanceType)) || '';
+                const probe = { ...entry, eqKey: meta.eqKey, code: meta.code, reportedAt: resolvedReportedAt };
+                const revKey = corrBuildRevKey(probe, item.client);
+
+                const normalized = {
+                    ...entry,
+                    eqKey: meta.eqKey,
+                    code: meta.code,
+                    name: meta.name !== '—' ? meta.name : (entry.name || ''),
+                    type: meta.type || entry.type || '',
+                    serial: meta.serial !== '—' ? meta.serial : (entry.serial || ''),
+                    reportedAt: resolvedReportedAt,
+                    routineType: resolvedRoutineType,
+                    revKey
+                };
+
+                if (
+                    entry.revKey !== revKey ||
+                    String(entry.eqKey) !== String(meta.eqKey) ||
+                    entry.code !== meta.code ||
+                    (!entry.reportedAt && resolvedReportedAt)
+                ) {
+                    changed = true;
+                }
+
+                if (map.has(revKey)) {
+                    changed = true;
+                    const prev = map.get(revKey);
+                    const rank = { 'Resuelto': 3, 'Programado': 2, 'Pendiente': 1 };
+                    const mergedState = (rank[prev.state] || 1) >= (rank[normalized.state] || 1) ? prev.state : normalized.state;
+                    map.set(revKey, {
+                        ...prev,
+                        ...normalized,
+                        desc: normalized.desc && normalized.desc !== 'Sin descripción' ? normalized.desc : (prev.desc || normalized.desc),
+                        reportedAt: normalized.reportedAt || prev.reportedAt,
+                        state: mergedState,
+                        scheduledOrderId: normalized.scheduledOrderId || prev.scheduledOrderId,
+                        scheduledDate: normalized.scheduledDate || prev.scheduledDate
+                    });
+                } else {
+                    map.set(revKey, normalized);
+                }
+            });
+
+            if (changed || map.size !== rawList.length) {
+                item.correctiveEquipments = Array.from(map.values());
+                return true;
+            }
+            return false;
+        }
+
+        // Agrupa las revisiones por equipo para mostrar 1 sola tarjeta por equipo con todas sus revisiones dentro
+        function corrGroupEquipments(item) {
+            corrNormalizeItemEquipments(item);
             const eqs = item.correctiveEquipments || [];
-            const pend = eqs.filter(e => e.state === 'Pendiente').length;
-            const rest = eqs.length - pend;
-            item.description = `${pend} equipo(s) con correctivo pendiente` + (rest > 0 ? ` · ${rest} ya gestionado(s)` : '');
+            const groupsMap = new Map();
+
+            eqs.forEach(p => {
+                const meta = corrResolveEquipmentMeta(p, item.client);
+                if (!groupsMap.has(meta.groupKey)) {
+                    groupsMap.set(meta.groupKey, {
+                        groupKey: meta.groupKey,
+                        eqKey: meta.eqKey,
+                        code: meta.code,
+                        name: meta.name,
+                        serial: meta.serial,
+                        revisions: []
+                    });
+                }
+                const g = groupsMap.get(meta.groupKey);
+                if (g.name === '—' && meta.name !== '—') g.name = meta.name;
+                if (g.serial === '—' && meta.serial !== '—') g.serial = meta.serial;
+                g.revisions.push(p);
+            });
+
+            const groups = Array.from(groupsMap.values());
+            groups.forEach(g => {
+                g.revisions.sort((a, b) => {
+                    const da = String(a.reportedAt || '');
+                    const db = String(b.reportedAt || '');
+                    if (da !== db) return db.localeCompare(da);
+                    return String(b.orderId || '').localeCompare(String(a.orderId || ''), 'es', { numeric: true });
+                });
+            });
+            return groups;
+        }
+
+        function corrRefreshItem(item) {
+            const groups = corrGroupEquipments(item);
+            const eqs = item.correctiveEquipments || [];
+            const pendRev = eqs.filter(e => e.state === 'Pendiente').length;
+            const restRev = eqs.length - pendRev;
+            item.description = `${groups.length} equipo(s) · ${pendRev} revisión(es) pendiente(s)` + (restRev > 0 ? ` · ${restRev} gestionada(s)` : '');
             item.date = new Date().toISOString().split('T')[0];
         }
+
         function corrAutoStatus(item) {
             const eqs = item.correctiveEquipments || [];
             if (!eqs.length) return;
@@ -3720,11 +3857,19 @@ async function authPedirNuevaClave() {
             else item.status = prog > 0 ? 'Programado' : 'Cerrado';
         }
 
-        // Llamada desde la captura del técnico: 1 ítem de agenda por cliente
+        // Llamada al guardar intervención: 1 contenedor por cliente, revisiones independientes por (equipo + orden)
         function syncClientCorrective(order, eq, corrective, correctiveDesc, reportedAt) {
             const client = order.client;
-            const eqKey = (eq && eq.id) || currentExecEqId;
+            const rawEqKey = (eq && eq.id) || currentExecEqId;
             let item = findOpenCorrItem(client);
+
+            const entryProbe = {
+                eqKey: rawEqKey,
+                code: eq ? eq.code : String(rawEqKey),
+                orderId: order.id,
+                reportedAt: reportedAt || order.date || new Date().toISOString()
+            };
+            const targetRevKey = corrBuildRevKey(entryProbe, client);
 
             if (corrective) {
                 if (!item) {
@@ -3741,17 +3886,23 @@ async function authPedirNuevaClave() {
                     agendaItems.push(item);
                 }
                 item.correctiveEquipments = item.correctiveEquipments || [];
+                corrNormalizeItemEquipments(item);
+
+                const meta = corrResolveEquipmentMeta(entryProbe, client);
                 const data = {
-                    eqKey,
-                    code: eq ? eq.code : String(eqKey),
-                    name: eq ? (eq.name || '') : '',
-                    type: eq ? (eq.type || '') : '',
-                    serial: eq ? (eq.serial || '') : '',
+                    eqKey: meta.eqKey,
+                    revKey: targetRevKey,
+                    code: meta.code,
+                    name: meta.name !== '—' ? meta.name : (eq ? (eq.name || '') : ''),
+                    type: meta.type || (eq ? (eq.type || '') : ''),
+                    serial: meta.serial !== '—' ? meta.serial : (eq ? (eq.serial || '') : ''),
                     desc: correctiveDesc || 'Sin descripción',
                     orderId: order.id,
-                    reportedAt: reportedAt || new Date().toISOString()
+                    routineType: order.tipoRutina || order.maintenanceType || '',
+                    reportedAt: reportedAt || order.date || new Date().toISOString()
                 };
-                const idx = item.correctiveEquipments.findIndex(x => x.eqKey === eqKey);
+
+                const idx = item.correctiveEquipments.findIndex(x => x.revKey === targetRevKey);
                 if (idx >= 0) {
                     const prev = item.correctiveEquipments[idx];
                     item.correctiveEquipments[idx] = { ...prev, ...data, state: prev.state === 'Resuelto' ? 'Pendiente' : prev.state };
@@ -3759,8 +3910,9 @@ async function authPedirNuevaClave() {
                     item.correctiveEquipments.push({ ...data, state: 'Pendiente' });
                 }
             } else if (item) {
-                // El técnico desmarcó el correctivo: se retira solo si aún está pendiente y viene de esta orden
-                item.correctiveEquipments = (item.correctiveEquipments || []).filter(x => !(x.eqKey === eqKey && x.state === 'Pendiente' && x.orderId === order.id));
+                // El técnico o admin desmarcó el correctivo: se retira solo la revisión pendiente de ESTA orden
+                corrNormalizeItemEquipments(item);
+                item.correctiveEquipments = (item.correctiveEquipments || []).filter(x => !(x.revKey === targetRevKey && x.state === 'Pendiente'));
                 if (item.correctiveEquipments.length === 0) {
                     agendaItems = agendaItems.filter(x => x !== item);
                     item = null;
@@ -3769,18 +3921,34 @@ async function authPedirNuevaClave() {
 
             if (item) { corrRefreshItem(item); corrAutoStatus(item); }
             corrPersist();
+            if (currentCorrClientItemId) renderCorrectiveClientModal();
         }
 
-        // Convierte los ítems individuales antiguos (AG-CORR-...) en el ítem agrupado por cliente
+        // Migra ítems individuales de campo (AG-CORR-...) y unifica contenedores abiertos del mismo cliente sin perder revisiones PRE/REV
         function migrateLegacyCorrectiveItems() {
+            let dirty = false;
+
             const legacy = agendaItems.filter(x => !x.type && String(x.id || '').startsWith('AG-CORR-') && x.status !== 'Cerrado');
-            if (!legacy.length) return;
             legacy.forEach(old => {
                 const m = String(old.description || '').match(/^\[Correctivo Equipo (.*?)\]\s*([\s\S]*)$/);
-                const code = m ? m[1].trim() : '';
+                const code = (old.code || (m ? m[1] : '') || '').trim();
                 const desc = m ? m[2].trim() : (old.description || 'Sin descripción');
-                const om = String(old.origin || '').match(/Orden\s+(\S+)/);
-                const eq = equipmentCatalog.find(e => e.code === code && sameClient(eqClientName(e), old.client)) || equipmentCatalog.find(e => e.code === code);
+                const om = String(old.origin || '').match(/Orden\s+([^\s(]+)/);
+                const orderId = (old.orderId || (om ? om[1] : '') || '').trim();
+                const linkedOrder = orderId ? workOrders.find(o => String(o.id) === String(orderId)) : null;
+                const eq = equipmentCatalog.find(e =>
+                    (old.eqKey && String(e.id) === String(old.eqKey)) ||
+                    (code && e.code === code && sameClient(eqClientName(e), old.client))
+                ) || (code ? equipmentCatalog.find(e => e.code === code) : null);
+
+                // Recupera fecha exacta de la ejecución dentro de la orden si está disponible
+                let execTimestamp = '';
+                if (linkedOrder && linkedOrder.executions) {
+                    const ex = (eq && (linkedOrder.executions[eq.id] || linkedOrder.executions[eq.code])) ||
+                        (code && linkedOrder.executions[code]) || null;
+                    if (ex && ex.timestamp) execTimestamp = ex.timestamp;
+                }
+
                 let target = findOpenCorrItem(old.client);
                 if (!target) {
                     target = {
@@ -3790,19 +3958,64 @@ async function authPedirNuevaClave() {
                     };
                     agendaItems.push(target);
                 }
-                const eqKey = (eq && eq.id) || code;
-                if (!target.correctiveEquipments.some(x => x.eqKey === eqKey)) {
-                    target.correctiveEquipments.push({
-                        eqKey, code: code || String(eqKey), name: eq ? (eq.name || '') : '', type: eq ? (eq.type || '') : '',
-                        serial: eq ? (eq.serial || '') : '', desc, orderId: om ? om[1] : '',
-                        reportedAt: old.date || '', state: old.status === 'Programado' ? 'Programado' : 'Pendiente'
-                    });
+                corrNormalizeItemEquipments(target);
+
+                const candidate = {
+                    eqKey: (eq && eq.id) || old.eqKey || code,
+                    code: (eq && eq.code) || code || String(old.eqKey || ''),
+                    name: eq ? (eq.name || '') : '',
+                    type: eq ? (eq.type || '') : '',
+                    serial: eq ? (eq.serial || '') : '',
+                    desc,
+                    orderId,
+                    routineType: old.routineType || (linkedOrder ? (linkedOrder.tipoRutina || linkedOrder.maintenanceType || '') : ''),
+                    reportedAt: old.reportedAt || execTimestamp || (linkedOrder && linkedOrder.date) || old.date || '',
+                    state: old.status === 'Programado' ? 'Programado' : 'Pendiente'
+                };
+                candidate.revKey = corrBuildRevKey(candidate, old.client);
+
+                const existingIdx = target.correctiveEquipments.findIndex(x => x.revKey === candidate.revKey);
+                if (existingIdx >= 0) {
+                    const prev = target.correctiveEquipments[existingIdx];
+                    target.correctiveEquipments[existingIdx] = {
+                        ...prev,
+                        desc: candidate.desc || prev.desc,
+                        reportedAt: candidate.reportedAt || prev.reportedAt,
+                        routineType: candidate.routineType || prev.routineType
+                    };
+                } else {
+                    target.correctiveEquipments.push(candidate);
                 }
+
                 agendaItems = agendaItems.filter(x => x !== old);
                 corrRefreshItem(target);
                 corrAutoStatus(target);
+                dirty = true;
             });
-            corrPersist();
+
+            // Unificar si existían varios contenedores CORRECTIVO abiertos del mismo cliente y normalizar sus equipos/revisiones
+            const openMasters = [];
+            agendaItems.slice().forEach(it => {
+                if (!it || it.type !== 'CORRECTIVO' || it.status === 'Cerrado') return;
+                const master = openMasters.find(m => sameClient(m.client, it.client));
+                if (!master) {
+                    if (corrNormalizeItemEquipments(it)) {
+                        corrRefreshItem(it);
+                        corrAutoStatus(it);
+                        dirty = true;
+                    }
+                    openMasters.push(it);
+                } else {
+                    master.correctiveEquipments = (master.correctiveEquipments || []).concat(it.correctiveEquipments || []);
+                    agendaItems = agendaItems.filter(x => x !== it);
+                    corrNormalizeItemEquipments(master);
+                    corrRefreshItem(master);
+                    corrAutoStatus(master);
+                    dirty = true;
+                }
+            });
+
+            if (dirty) corrPersist();
         }
 
         function renderAgendaModule() {
@@ -3825,13 +4038,17 @@ async function authPedirNuevaClave() {
                 if (item.status === 'Cerrado') badgeColor = 'bg-slate-100 text-slate-500';
 
                 if (item.type === 'CORRECTIVO') {
+                    const groups = corrGroupEquipments(item);
                     const eqs = item.correctiveEquipments || [];
                     const pend = eqs.filter(e => e.state === 'Pendiente').length;
                     const tag = pend > 0
                         ? `<span class="inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 border border-amber-300 w-fit"><i class="fa-solid fa-triangle-exclamation"></i> CORRECTIVO PENDIENTE</span>`
                         : `<span class="inline-flex items-center gap-1.5 text-[10px] font-black uppercase px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 w-fit"><i class="fa-solid fa-check"></i> CORRECTIVO GESTIONADO</span>`;
+                    const subLabel = eqs.length !== groups.length
+                        ? `${corrEsc(item.id)} · ${esc(groups.length)} equipo(s) · ${esc(eqs.length)} revisiones`
+                        : `${corrEsc(item.id)} · ${esc(groups.length)} equipo(s)`;
                     tbody.insertAdjacentHTML('beforeend', `<tr class="cursor-pointer hover:bg-amber-50/40" onclick="openCorrectiveClientModal('${escJs(item.id)}')">
-                        <td><div class="flex flex-col gap-1">${tag}<span class="font-mono text-[10px] text-slate-500">${corrEsc(item.id)} · ${esc(eqs.length)} equipo(s)</span></div></td>
+                        <td><div class="flex flex-col gap-1">${tag}<span class="font-mono text-[10px] text-slate-500">${subLabel}</span></div></td>
                         <td class="font-bold text-slate-900">${corrEsc(item.client)}</td>
                         <td class="text-xs text-slate-700 max-w-xs truncate">${corrEsc(item.description)}</td>
                         <td class="text-xs text-slate-500">${esc(item.date || '-')}</td>
@@ -3863,13 +4080,28 @@ async function authPedirNuevaClave() {
             });
         }
 
-        // ----- Vista detallada del cliente -----
-        function openCorrectiveClientModal(id) {
+        // ----- Vista detallada del cliente (Agrupada por equipo, con revisiones y fechas independientes) -----
+        async function openCorrectiveClientModal(id) {
             const item = agendaItems.find(x => x.id === id);
             if (!item) return;
             currentCorrClientItemId = id;
             document.getElementById('corrective-client-modal-backdrop').classList.remove('hidden');
             renderCorrectiveClientModal();
+
+            // Carga equipos del cliente en segundo plano si faltaban en memoria, para agrupar ID/código con precisión
+            if (navigator.onLine) {
+                try {
+                    const beforeCount = equipmentCatalog.length;
+                    await ensureClientEquipments(item.client);
+                    if (currentCorrClientItemId === id) {
+                        const changed = corrNormalizeItemEquipments(item);
+                        if (changed || equipmentCatalog.length !== beforeCount) {
+                            if (changed) { corrRefreshItem(item); corrPersist(); renderAgendaModule(); }
+                            renderCorrectiveClientModal();
+                        }
+                    }
+                } catch (_) {}
+            }
         }
 
         function closeCorrectiveClientModal() {
@@ -3877,21 +4109,40 @@ async function authPedirNuevaClave() {
             currentCorrClientItemId = null;
         }
 
+        function corrRoutineTypeBadge(p) {
+            const ord = p.orderId ? workOrders.find(o => String(o.id) === String(p.orderId)) : null;
+            const raw = String((ord && (ord.tipoRutina || ord.maintenanceType)) || p.routineType || '').toUpperCase();
+            const oid = String(p.orderId || '').toUpperCase();
+            if (raw.includes('REV') || oid.startsWith('REV')) {
+                return { label: 'REVISIÓN', cls: 'bg-indigo-50 text-indigo-700 border border-indigo-200' };
+            }
+            if (raw.includes('PRE') || oid.startsWith('PRE')) {
+                return { label: 'PREVENTIVO', cls: 'bg-blue-50 text-blue-700 border border-blue-200/60' };
+            }
+            if (raw.includes('COR') || oid.startsWith('COR')) {
+                return { label: 'CORRECTIVO', cls: 'bg-amber-50 text-amber-700 border border-amber-200' };
+            }
+            return { label: raw || 'RUTINA', cls: 'bg-slate-100 text-slate-700 border border-slate-200' };
+        }
+
         function renderCorrectiveClientModal() {
             const item = agendaItems.find(x => x.id === currentCorrClientItemId);
             if (!item) { closeCorrectiveClientModal(); return; }
+
+            const groups = corrGroupEquipments(item);
             const eqs = item.correctiveEquipments || [];
             const pend = eqs.filter(e => e.state === 'Pendiente').length;
             const prog = eqs.filter(e => e.state === 'Programado').length;
             const res = eqs.filter(e => e.state === 'Resuelto').length;
 
             document.getElementById('corr-modal-client').innerText = item.client;
-            document.getElementById('corr-modal-summary').innerText = `${eqs.length} equipo(s) reportados · ${pend} pendiente(s) · ${prog} programado(s) · ${res} resuelto(s)`;
+            document.getElementById('corr-modal-summary').innerText =
+                `${groups.length} equipo(s) · ${eqs.length} revisión(es) · ${pend} pendiente(s) · ${prog} programada(s) · ${res} resuelta(s)`;
             document.getElementById('corr-modal-status').value = item.status;
             document.getElementById('corr-modal-schedule-btn').classList.toggle('hidden', pend === 0);
 
             const list = document.getElementById('corr-modal-list');
-            if (!eqs.length) {
+            if (!groups.length) {
                 list.innerHTML = '<div class="text-center py-8 text-slate-400 font-medium text-xs bg-slate-50 rounded-2xl border border-slate-100">Este cliente no tiene equipos con correctivo registrados.</div>';
                 return;
             }
@@ -3902,43 +4153,66 @@ async function authPedirNuevaClave() {
                 'Resuelto': 'bg-emerald-50 text-emerald-700 border border-emerald-200'
             };
 
-            list.innerHTML = eqs.map(p => {
-                const cat = equipmentCatalog.find(e => e.id === p.eqKey || e.code === p.code) || {};
-                const code = cat.code || p.code;
-                const name = cat.name || p.name || '—';
-                const serial = cat.serial || p.serial || '—';
-                const reported = p.reportedAt ? String(p.reportedAt).split('T')[0] : '—';
-                const key = corrEsc(p.eqKey);
+            list.innerHTML = groups.map(group => {
+                const multiBadge = group.revisions.length > 1
+                    ? `<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-100">${group.revisions.length} revisiones</span>`
+                    : '';
+
+                const revisionsHtml = group.revisions.map(p => {
+                    const ord = p.orderId ? workOrders.find(o => String(o.id) === String(p.orderId)) : null;
+                    const reported = p.reportedAt
+                        ? String(p.reportedAt).split('T')[0]
+                        : ((ord && ord.date) ? String(ord.date).split('T')[0] : '—');
+                    const rt = corrRoutineTypeBadge(p);
+                    const rKey = p.revKey || corrBuildRevKey(p, item.client);
+
+                    return `<div class="p-3 bg-slate-50 border border-slate-200/80 rounded-xl">
+                        <div class="flex items-start gap-3">
+                            ${p.state === 'Pendiente'
+                                ? `<input type="checkbox" value="${esc(rKey)}" class="corr-eq-checkbox rounded text-teal-600 w-4 h-4 mt-1" checked title="Seleccionar esta revisión para programar">`
+                                : '<span class="w-4"></span>'}
+                            <div class="flex-1 min-w-0">
+                                <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+                                    <span class="text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${rt.cls}">${corrEsc(rt.label)}</span>
+                                    <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${stateStyle[p.state] || stateStyle['Pendiente']}">${corrEsc(p.state)}</span>
+                                    <span><strong class="text-slate-800">Orden origen:</strong> ${corrEsc(p.orderId || '—')}</span>
+                                    <span><strong class="text-slate-800">Fecha:</strong> ${corrEsc(reported)}</span>
+                                </div>
+                                ${p.scheduledOrderId ? `<p class="mt-1.5 text-[11px] text-purple-700 font-bold"><i class="fa-solid fa-calendar-check mr-1"></i>Orden correctiva: ${corrEsc(p.scheduledOrderId)} (${corrEsc(p.scheduledDate || '')})</p>` : ''}
+                                <p class="text-xs text-amber-800 font-medium mt-2 bg-amber-50 p-2 rounded-xl border border-amber-200"><strong>Novedad:</strong> ${corrEsc(p.desc)}</p>
+                            </div>
+                            <div class="flex flex-col gap-1.5 shrink-0">
+                                ${p.orderId ? `<button type="button" onclick="openOrderHub('${escJs(p.orderId)}')" class="px-2.5 py-1.5 text-[11px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition"><i class="fa-solid fa-folder-open"></i> Orden</button>` : ''}
+                                ${p.state === 'Pendiente' ? `<button type="button" onclick="scheduleSingleCorrectiveRevision('${escJs(item.id)}', '${escJs(rKey)}')" class="px-2.5 py-1.5 text-[11px] font-bold bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-100 rounded-lg transition" title="Programar correctivo solo para esta revisión"><i class="fa-solid fa-calendar-plus"></i> Programar</button>` : ''}
+                                ${p.state !== 'Resuelto' ? `<button type="button" onclick="resolveCorrectiveEquipment('${escJs(item.id)}', '${escJs(rKey)}')" class="px-2.5 py-1.5 text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition"><i class="fa-solid fa-check"></i> Resuelto</button>` : ''}
+                            </div>
+                        </div>
+                    </div>`;
+                }).join('');
+
                 return `<div class="p-3.5 bg-white border border-slate-200/80 rounded-2xl shadow-sm">
-                    <div class="flex items-start gap-3">
-                        ${p.state === 'Pendiente' ? `<input type="checkbox" value="${esc(key)}" class="corr-eq-checkbox rounded text-teal-600 w-4 h-4 mt-1" checked>` : '<span class="w-4"></span>'}
-                        <div class="flex-1 min-w-0">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span class="font-mono font-black text-slate-900 text-xs bg-slate-100 px-2 py-0.5 rounded-md">${corrEsc(code)}</span>
-                                <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${stateStyle[p.state] || stateStyle['Pendiente']}">${corrEsc(p.state)}</span>
-                            </div>
-                            <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-slate-600">
-                                <p><strong class="text-slate-800">Nombre:</strong> ${corrEsc(name)}</p>
-                                <p><strong class="text-slate-800">Serial:</strong> ${corrEsc(serial)}</p>
-                                <p><strong class="text-slate-800">Orden origen:</strong> ${corrEsc(p.orderId || '—')}</p>
-                                <p><strong class="text-slate-800">Reportado:</strong> ${corrEsc(reported)}</p>
-                                ${p.scheduledOrderId ? `<p class="sm:col-span-2"><strong class="text-slate-800">Orden correctiva:</strong> ${corrEsc(p.scheduledOrderId)} (${corrEsc(p.scheduledDate || '')})</p>` : ''}
-                            </div>
-                            <p class="text-xs text-amber-800 font-medium mt-2 bg-amber-50 p-2 rounded-xl border border-amber-200"><strong>Novedad:</strong> ${corrEsc(p.desc)}</p>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-100">
+                        <div class="flex flex-wrap items-center gap-2 min-w-0">
+                            <span class="font-mono font-black text-slate-900 text-xs bg-slate-100 px-2 py-0.5 rounded-md">${corrEsc(group.code)}</span>
+                            <span class="text-xs font-bold text-slate-800">${corrEsc(group.name)}</span>
+                            ${multiBadge}
                         </div>
-                        <div class="flex flex-col gap-1.5 shrink-0">
-                            ${p.orderId && workOrders.some(o => o.id === p.orderId) ? `<button type="button" onclick="openOrderHub('${corrEsc(p.orderId)}')" class="px-2.5 py-1.5 text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition"><i class="fa-solid fa-folder-open"></i> Orden</button>` : ''}
-                            ${p.state !== 'Resuelto' ? `<button type="button" onclick="resolveCorrectiveEquipment('${escJs(item.id)}', '${escJs(key)}')" class="px-2.5 py-1.5 text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition"><i class="fa-solid fa-check"></i> Resuelto</button>` : ''}
-                        </div>
+                        <span class="text-[11px] text-slate-600"><strong class="text-slate-800">Serial:</strong> ${corrEsc(group.serial)}</span>
+                    </div>
+                    <div class="space-y-2">
+                        ${revisionsHtml}
                     </div>
                 </div>`;
             }).join('');
         }
 
-        function resolveCorrectiveEquipment(itemId, eqKey) {
+        function resolveCorrectiveEquipment(itemId, revOrEqKey) {
             const item = agendaItems.find(x => x.id === itemId);
             if (!item) return;
-            const p = (item.correctiveEquipments || []).find(x => String(x.eqKey) === String(eqKey));
+            corrNormalizeItemEquipments(item);
+            const p = (item.correctiveEquipments || []).find(x =>
+                String(x.revKey) === String(revOrEqKey) || String(x.eqKey) === String(revOrEqKey)
+            );
             if (!p) return;
             p.state = 'Resuelto';
             corrRefreshItem(item);
@@ -3946,7 +4220,7 @@ async function authPedirNuevaClave() {
             corrPersist();
             renderCorrectiveClientModal();
             renderAgendaModule();
-            showToast(`Correctivo del equipo ${p.code} marcado como resuelto.`);
+            showToast(`Revisión ${p.orderId ? '(' + p.orderId + ') ' : ''}del equipo ${p.code} marcada como resuelta.`);
         }
 
         function saveCorrectiveStatus() {
@@ -3958,11 +4232,15 @@ async function authPedirNuevaClave() {
             showToast("Estado del pendiente actualizado.");
         }
 
+        function scheduleSingleCorrectiveRevision(itemId, revKey) {
+            openScheduleAgendaModal(itemId, [revKey]);
+        }
+
         function scheduleSelectedCorrectives() {
             const item = agendaItems.find(x => x.id === currentCorrClientItemId);
             if (!item) return;
             const keys = Array.from(document.querySelectorAll('.corr-eq-checkbox:checked')).map(c => c.value);
-            if (!keys.length) return showToast("Selecciona al menos un equipo pendiente para programar.", "error");
+            if (!keys.length) return showToast("Selecciona al menos una revisión pendiente para programar.", "error");
             openScheduleAgendaModal(item.id, keys);
         }
 
@@ -4011,7 +4289,7 @@ async function authPedirNuevaClave() {
 
         function deleteAgendaItem(id) {
             const target = agendaItems.find(x => x.id === id);
-            if (target && target.type === 'CORRECTIVO' && !confirm(`Se eliminará el pendiente de correctivos de ${target.client} con ${(target.correctiveEquipments || []).length} equipo(s). ¿Continuar?`)) return;
+            if (target && target.type === 'CORRECTIVO' && !confirm(`Se eliminará el pendiente de correctivos de ${target.client} con ${(target.correctiveEquipments || []).length} revisión(es). ¿Continuar?`)) return;
             agendaItems = agendaItems.filter(x => x.id !== id);
             localStorage.setItem('HVAC_AGENDA_BACKUP', JSON.stringify(agendaItems));
             renderAgendaModule();
@@ -4022,29 +4300,58 @@ async function authPedirNuevaClave() {
             const item = agendaItems.find(x => x.id === agendaId);
             if (!item) return;
 
-            document.getElementById('schedule-agenda-modal-backdrop').classList.remove('hidden');
+            const schModal = document.getElementById('schedule-agenda-modal-backdrop');
+            schModal.style.zIndex = '10004';
+            schModal.classList.remove('hidden');
             document.getElementById('sch-agenda-id').value = item.id;
             document.getElementById('sch-agenda-client-display').value = item.client;
             document.getElementById('sch-agenda-date').value = new Date().toISOString().split('T')[0];
             populateTechDropdown();
 
             const container = document.getElementById('sch-agenda-equipments-picker');
-            container.innerHTML = '';
+            container.innerHTML = '<p class="text-slate-400 p-2 text-center text-xs">Cargando equipos del cliente…</p>';
             const isCorr = item.type === 'CORRECTIVO';
             const pre = (preselectKeys || []).map(String);
-            let list;
-            container.innerHTML = '<p class="text-slate-400 p-2 text-center text-xs">Cargando equipos del cliente…</p>';
+
             await ensureClientEquipments(item.client);
+
             if (isCorr) {
+                corrNormalizeItemEquipments(item);
                 const pendientes = (item.correctiveEquipments || []).filter(x => x.state === 'Pendiente');
                 await ensureOrderEquipments({ equipmentIds: pendientes.map(x => x.eqKey).filter(Boolean) });
-                list = pendientes
-                    .map(x => equipmentCatalog.find(e => String(e.id) === String(x.eqKey)) ||
-                        equipmentCatalog.find(e => (e.code === x.eqKey || e.code === x.code) && eqBelongsToClient(e, item.client)))
-                    .filter(Boolean);
-            } else {
-                list = equipmentCatalog.filter(e => eqBelongsToClient(e, item.client));
+                container.innerHTML = '';
+
+                if (pendientes.length === 0) {
+                    container.innerHTML = '<p class="text-slate-400 p-2 text-center text-xs">No hay revisiones pendientes para programar.</p>';
+                    return;
+                }
+
+                pendientes.forEach(p => {
+                    const meta = corrResolveEquipmentMeta(p, item.client);
+                    const eqId = (meta.cat && meta.cat.id) ? meta.cat.id : meta.eqKey;
+                    const rKey = p.revKey || corrBuildRevKey(p, item.client);
+                    const ord = p.orderId ? workOrders.find(o => String(o.id) === String(p.orderId)) : null;
+                    const repDate = p.reportedAt
+                        ? String(p.reportedAt).split('T')[0]
+                        : ((ord && ord.date) ? String(ord.date).split('T')[0] : '—');
+                    const checked = !pre.length || pre.includes(String(rKey)) || pre.includes(String(eqId));
+
+                    container.insertAdjacentHTML('beforeend', `<label class="flex items-start gap-3 p-2.5 bg-white hover:bg-slate-100/70 rounded-xl cursor-pointer border border-slate-100 transition">
+                        <input type="checkbox" value="${esc(eqId)}" data-rev-key="${esc(rKey)}" class="sch-agenda-eq-checkbox rounded text-teal-600 w-4 h-4 mt-0.5" ${checked ? 'checked' : ''}>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                                <span class="font-mono font-bold text-slate-800">${esc(meta.code)}</span>
+                                <span class="text-slate-500 font-medium">- ${esc(meta.name !== '—' ? meta.name : (meta.type || 'Sin nombre'))}</span>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">${esc(p.orderId || 'Manual')} · ${esc(repDate)}</span>
+                            </div>
+                            <p class="text-[11px] text-amber-700 truncate mt-0.5">${esc(p.desc || '')}</p>
+                        </div>
+                    </label>`);
+                });
+                return;
             }
+
+            const list = equipmentCatalog.filter(e => eqBelongsToClient(e, item.client));
             container.innerHTML = '';
 
             if (list.length === 0) {
@@ -4054,7 +4361,7 @@ async function authPedirNuevaClave() {
 
             list.forEach(e => {
                 container.insertAdjacentHTML('beforeend', `<label class="flex items-center gap-3 p-2 bg-white hover:bg-slate-100/70 rounded-xl cursor-pointer border border-slate-100 transition">
-                    <input type="checkbox" value="${esc(e.id)}" class="sch-agenda-eq-checkbox rounded text-teal-600 w-4 h-4" ${isCorr && (!pre.length || pre.includes(String(e.id))) ? 'checked' : ''}>
+                    <input type="checkbox" value="${esc(e.id)}" class="sch-agenda-eq-checkbox rounded text-teal-600 w-4 h-4">
                     <span class="font-mono font-bold text-slate-800 text-xs">${esc(e.code)}</span>
                     <span class="text-slate-500 text-xs font-medium">- ${esc(e.name || e.type || 'Sin nombre')} (${esc(eqClientName(e))})</span>
                 </label>`);
@@ -4072,8 +4379,9 @@ async function authPedirNuevaClave() {
 
             const date = document.getElementById('sch-agenda-date').value;
             const technicians = techPickerValues('sch-agenda-tech'); const technician = technicians.join(', ');
-            const checkboxes = document.querySelectorAll('.sch-agenda-eq-checkbox:checked');
-            const equipmentIds = Array.from(checkboxes).map(c => c.value);
+            const checkboxes = Array.from(document.querySelectorAll('.sch-agenda-eq-checkbox:checked'));
+            const equipmentIds = Array.from(new Set(checkboxes.map(c => c.value)));
+            const selectedRevKeys = checkboxes.map(c => c.getAttribute('data-rev-key')).filter(Boolean);
 
             if (!date || !technician) return showToast("Fecha y al menos un técnico son obligatorios.", "error");
             if (equipmentIds.length === 0) return showToast("Selecciona al menos un equipo.", "error");
@@ -4084,9 +4392,17 @@ async function authPedirNuevaClave() {
 
             workOrders.push(orderObj);
             if (item.type === 'CORRECTIVO') {
+                corrNormalizeItemEquipments(item);
                 (item.correctiveEquipments || []).forEach(p => {
-                    const matched = equipmentIds.some(id => id === p.eqKey || ((equipmentCatalog.find(e => e.id === id) || {}).code === p.code));
-                    if (p.state === 'Pendiente' && matched) { p.state = 'Programado'; p.scheduledOrderId = orderId; p.scheduledDate = date; }
+                    const rKey = p.revKey || corrBuildRevKey(p, item.client);
+                    const matched = selectedRevKeys.length
+                        ? selectedRevKeys.includes(String(rKey))
+                        : equipmentIds.some(id => String(id) === String(p.eqKey) || ((equipmentCatalog.find(e => String(e.id) === String(id)) || {}).code === p.code));
+                    if (p.state === 'Pendiente' && matched) {
+                        p.state = 'Programado';
+                        p.scheduledOrderId = orderId;
+                        p.scheduledDate = date;
+                    }
                 });
                 corrRefreshItem(item);
                 corrAutoStatus(item);
@@ -6535,10 +6851,43 @@ async function authPedirNuevaClave() {
         // =========================================================================
         // HUB DE MANTENIMIENTO CON PESTAÑAS Y GESTIÓN DE EQUIPOS AISLADA DE LA BASE
         // =========================================================================
+        function hvacElevateOrderHubStack() {
+            const hubBackdrop = document.getElementById('order-hub-modal-backdrop');
+            if (!hubBackdrop) return;
+            let maxZ = 10002;
+            document.querySelectorAll('.modal-backdrop:not(.hidden), .mx-modal:not(.hidden)').forEach(el => {
+                if (el === hubBackdrop || el.id === 'app-login-screen') return;
+                const z = parseInt(window.getComputedStyle(el).zIndex, 10) || parseInt(el.style.zIndex, 10) || 9999;
+                if (z > maxZ && z < 10025) maxZ = z;
+            });
+            hubBackdrop.style.zIndex = String(maxZ + 1);
+            ['add-eq-job-modal-backdrop', 'exec-equipment-modal-backdrop', 'equipment-history-modal-backdrop'].forEach(id => {
+                const sub = document.getElementById(id);
+                if (sub) sub.style.zIndex = String(maxZ + 2);
+            });
+            ['global-signature-modal-backdrop', 'receipt-viewer-modal-backdrop'].forEach(id => {
+                const topSub = document.getElementById(id);
+                if (topSub) topSub.style.zIndex = String(maxZ + 3);
+            });
+        }
+
         async function openOrderHub(orderId) {
             currentExecOrderId = orderId;
             let order = workOrders.find(o => String(o.id) === String(orderId));
-            if (!order) return;
+            if (!order && navigator.onLine && typeof cloudFetchOrderSummaries === 'function') {
+                try {
+                    const enc = encodeURIComponent(String(orderId));
+                    const found = await cloudFetchOrderSummaries(`&or=(id.eq.${enc},payload->>id.eq.${enc})&limit=5`, { force: true });
+                    if (Array.isArray(found) && found.length) {
+                        mergeOrderSummariesIntoList(found, false);
+                        order = workOrders.find(o => String(o.id) === String(orderId));
+                    }
+                } catch (e) { console.warn('[Hub] No se pudo buscar la orden bajo demanda:', e); }
+            }
+            if (!order) {
+                showToast(`No se encontró la orden ${orderId}. Pulsa Sincronizar e inténtalo de nuevo.`, 'error');
+                return;
+            }
             if (typeof loadCloudStateKeys === 'function' && navigator.onLine) {
                 try { await loadCloudStateKeys(['HVAC_FORMS_CONFIG_BACKUP'], false); } catch (_) {}
                 const localForms = readLocalBackup('HVAC_FORMS_CONFIG_BACKUP', equipmentFormsConfig);
@@ -6553,6 +6902,7 @@ async function authPedirNuevaClave() {
                 if (full) order = full;
             }
 
+            hvacElevateOrderHubStack();
             document.getElementById('order-hub-modal-backdrop').classList.remove('hidden');
             if (typeof resetHubEquipmentSearch === 'function') resetHubEquipmentSearch();
             document.getElementById('hub-order-title').innerText = `Orden ${order.id}${order.zoneName ? ' · ' + order.zoneName : ''} - ${order.client}`;
