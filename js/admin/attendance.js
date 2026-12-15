@@ -1,6 +1,8 @@
 
 /* ===== Historial y Auditoría de Asistencia (admin) ===== */
 let attRows = [];
+const ATT_PAGE_SIZE = 15;
+let attPage = 1;
 function attInit() {
     const f = document.getElementById('att-f-from'), t = document.getElementById('att-f-to');
     const today = new Date().toLocaleDateString('en-CA');
@@ -23,11 +25,43 @@ async function attLoad() {
     const body = document.getElementById('att-table-body'), empty = document.getElementById('att-empty');
     empty.style.display = 'block'; empty.textContent = 'Consultando…';
     const rows = await supabaseFetch(q, 'GET');
-    if (!Array.isArray(rows)) { empty.textContent = 'No se pudo consultar. ¿Ejecutaste el SQL de la tabla "asistencia" en Supabase?'; body.innerHTML = ''; return false; }
+    if (!Array.isArray(rows)) { empty.textContent = 'No se pudo consultar. ¿Ejecutaste el SQL de la tabla "asistencia" en Supabase?'; body.innerHTML = ''; attRenderPager(0, 1, 0, 0); return false; }
     const st = v('att-f-state');
     attRows = rows.map(attFix).filter(r => !st || (st === 'in' && r.dentro_rango === true) || (st === 'out' && r.dentro_rango === false) || (st === 'none' && r.dentro_rango == null));
+    attPage = 1;
     attRender();
     return true;
+}
+function attGoPage(p) {
+    const totalPages = Math.max(1, Math.ceil(attRows.length / ATT_PAGE_SIZE));
+    attPage = Math.min(Math.max(1, Number(p) || 1), totalPages);
+    attRender();
+    const body = document.getElementById('att-table-body');
+    const card = body && body.closest('.overflow-x-auto');
+    if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function attRenderPager(total, totalPages, start, shownCount) {
+    const body = document.getElementById('att-table-body');
+    if (!body) return;
+    const host = body.closest('.overflow-x-auto') || body.parentElement;
+    if (!host) return;
+    let pager = document.getElementById('att-table-body-pagination');
+    if (!pager) {
+        pager = document.createElement('div');
+        pager.className = 'client-pagination';
+        pager.id = 'att-table-body-pagination';
+        pager.setAttribute('aria-label', 'Paginación de marcaciones');
+        host.insertAdjacentElement('afterend', pager);
+    }
+    const from = total ? start + 1 : 0;
+    const to = total ? start + shownCount : 0;
+    pager.innerHTML =
+        `<span class="pagination-meta">Mostrando ${from}-${to} de ${total} registros</span>` +
+        `<div class="pagination-controls">` +
+        `<button type="button" ${attPage <= 1 ? 'disabled' : ''} onclick="attGoPage(${attPage - 1})">Anterior</button>` +
+        `<span class="pagination-page">Página ${attPage} / ${totalPages}</span>` +
+        `<button type="button" ${attPage >= totalPages ? 'disabled' : ''} onclick="attGoPage(${attPage + 1})">Siguiente</button>` +
+        `</div>`;
 }
 function attRender() {
     const body = document.getElementById('att-table-body'), empty = document.getElementById('att-empty');
@@ -36,7 +70,13 @@ function attRender() {
     document.getElementById('att-k-total').textContent = attRows.length;
     document.getElementById('att-k-in').textContent = k.in; document.getElementById('att-k-out').textContent = k.out; document.getElementById('att-k-none').textContent = k.none;
     empty.style.display = attRows.length ? 'none' : 'block'; empty.textContent = 'Sin marcaciones para los filtros seleccionados.';
-    body.innerHTML = attRows.map(r => {
+    const total = attRows.length;
+    const totalPages = Math.max(1, Math.ceil(total / ATT_PAGE_SIZE));
+    attPage = Math.min(Math.max(1, attPage), totalPages);
+    const start = (attPage - 1) * ATT_PAGE_SIZE;
+    const pageRows = attRows.slice(start, start + ATT_PAGE_SIZE);
+    attRenderPager(total, totalPages, start, pageRows.length);
+    body.innerHTML = pageRows.map(r => {
         let badge = r.dentro_rango === true ? '<span class="bg-emerald-50 text-emerald-700 border border-emerald-200 font-black px-2 py-1 rounded-full">Dentro de rango</span>'
             : r.dentro_rango === false ? '<span class="bg-rose-50 text-rose-700 border border-rose-200 font-black px-2 py-1 rounded-full">Fuera de rango</span>'
             : '<span class="bg-amber-50 text-amber-700 border border-amber-200 font-black px-2 py-1 rounded-full">Sede sin coordenadas</span>';
