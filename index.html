@@ -2422,6 +2422,12 @@
     <div class="oc-card" style="margin:0 14px 14px"><h4><i class="fa-solid fa-clock-rotate-left"></i> Cortes realizados</h4><div id="otcut-list"></div></div>
   </div>
 </div>
+<div id="ot-preview-modal" class="mx-modal hidden" onclick="if(event.target===this)otPreviewClose()">
+  <div class="mx-sheet" role="dialog" aria-modal="true" aria-labelledby="ot-preview-title" style="max-width:760px;max-height:92vh;overflow-y:auto">
+    <div class="mx-head"><div><h3 id="ot-preview-title"><i class="fa-solid fa-user-clock text-teal-600"></i> Revisión de horas extras detectadas</h3><div class="tr-preview-subtitle">Jornadas detectadas desde asistencia GPS (L–V desde 4:30 p.m. · Sábados desde 12:30 p.m. · Domingos y festivos)</div></div><button type="button" class="mx-x" onclick="otPreviewClose()" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="mx-body" id="ot-preview-body"><div class="oc-empty">Analizando marcaciones de asistencia…</div></div>
+  </div>
+</div>
 <div id="ot-approve-modal" class="mx-modal hidden" onclick="if(event.target===this)otCloseApprove()">
   <div class="mx-sheet" role="dialog" aria-modal="true" aria-labelledby="otapp-title">
     <div class="mx-head">
@@ -2513,7 +2519,7 @@
 </div>
 <link rel="stylesheet" href="css/admin/transports.css?v=3e">
 <link rel="stylesheet" href="css/admin/overtime.css?v=3e">
-<script id="overtime-module" src="js/admin/overtime.js?v=20261215_2"></script>
+<script id="overtime-module" src="js/admin/overtime.js?v=20261215_3"></script>
 <script id="transports-module" src="js/admin/transports.js?v=20261208_2"></script>
 <div id="tr-preview-modal" class="mx-modal hidden" onclick="if(event.target===this)trPreviewClose()">
   <div class="mx-sheet" role="dialog" aria-modal="true" aria-labelledby="tr-preview-title">

@@ -333,7 +333,10 @@
         otLoad();
     };
 
-    /* Detección */
+    /* Detección en dos pasos (igual que Transportes): previsualiza nuevas, recálculos, sin tarifa y fuera de rango GPS */
+    let otPreviewData = null, otIncludeOor = false;
+    window.otToggleOor = function (on) { otIncludeOor = !!on; window.otDetect(); };
+
     window.otDetect = async function () {
         if (busy) return;
         if (!isAdmin()) return showToast('Solo el administrador puede detectar horas extras.', 'error');
@@ -342,17 +345,107 @@
         if (t < f) return showToast('La fecha final no puede ser anterior a la inicial.', 'error');
         if ((new Date(t) - new Date(f)) / 864e5 > 92) return showToast('Máximo 92 días por detección.', 'error');
         const btn = q('ot-detect-btn'); busy = true; if (btn) btn.disabled = true;
+
+        const prevModal = q('ot-preview-modal'), prevBody = q('ot-preview-body');
+        if (prevModal && prevBody) {
+            prevBody.innerHTML = '<div class="oc-empty">Analizando marcaciones de asistencia (L–V 4:30 p.m. · Sábados 12:30 p.m. · Domingos y festivos)…</div>';
+            prevModal.classList.remove('hidden');
+        }
         try {
-            const r = await rpc('ops_ot_detect', Object.assign(auth(), { p_from: f, p_to: t }));
-            if (!r.ok) return showToast(r.msg || 'No se pudo detectar.', 'error');
-            const d = r.data || {}, extra = [];
-            if (d.updated) extra.push(d.updated + ' pendiente(s) recalculada(s)');
-            if (d.duplicates) extra.push(d.duplicates + ' sin cambios');
-            if (d.no_rate) extra.push(d.no_rate + ' sin valor en la matriz' + ((d.no_rate_roles || []).length ? ' (cargo: ' + d.no_rate_roles.join(', ') + ')' : ''));
-            if (typeof registrarAuditoria === 'function') registrarAuditoria('CREATE', 'hvac_overtime', 'Detección horas extras ' + f + ' a ' + t + ': ' + (d.created || 0) + ' nuevas');
-            showToast((d.created ? d.created + ' registro(s) nuevo(s) pendientes de aprobación' : 'No se encontraron horas extras nuevas') + (extra.length ? ' · ' + extra.join(', ') : '') + '.', (d.no_rate ? 'error' : undefined));
+            const r = await rpc('ops_ot_preview', Object.assign(auth(), {
+                p_from: f, p_to: t, p_include_out_of_range: otIncludeOor
+            }));
+            if (!r.ok) {
+                // Respaldo directo si aún no se ejecutó el SQL 22 con ops_ot_preview
+                if (/ops_ot_preview|PGRST202/i.test(String(r.msg || ''))) {
+                    if (prevModal) prevModal.classList.add('hidden');
+                    const rDirect = await rpc('ops_ot_detect', Object.assign(auth(), { p_from: f, p_to: t }));
+                    if (!rDirect.ok) return showToast(rDirect.msg || 'No se pudo detectar.', 'error');
+                    const d0 = rDirect.data || {};
+                    showToast((d0.created || 0) + ' nueva(s) · ' + (d0.updated || 0) + ' actualizada(s). Ejecuta el SQL 22 en Supabase para activar horario de sábados y vista previa.');
+                    q('ot-status').value = 'Pendiente'; otLoad();
+                    return;
+                }
+                otPreviewData = null;
+                if (prevBody) prevBody.innerHTML = '<div class="oc-err">' + esc(r.msg || 'No se pudo revisar la asistencia.') + '</div>';
+                else showToast(r.msg || 'No se pudo detectar.', 'error');
+                return;
+            }
+            otPreviewData = r.data || null;
+            otPreviewRender(otPreviewData);
         } finally { busy = false; if (btn) btn.disabled = false; }
-        q('ot-status').value = 'Pendiente'; otLoad();
+    };
+
+    function otPreviewRender(d) {
+        const prevBody = q('ot-preview-body');
+        if (!d || !prevBody) return;
+        const items = Array.isArray(d.items) ? d.items : [];
+        const nf = n => _fmtN(Number(n || 0));
+        const toBring = Number(d.new || 0) + Number(d.updated || 0);
+        const kpi = (label, value) => '<div class="tr-kpi"><span>' + label + '</span><b>' + nf(value) + '</b></div>';
+
+        let h = '<div class="tr-preview-intro">Se revisaron las entradas y salidas de asistencia con horario Lunes–Viernes (4:30 p.m.), Sábados (12:30 p.m.), Domingos y Festivos.</div>';
+        h += '<div class="tr-kpis tr-preview-kpis">' +
+            kpi('Jornadas con HH extra', d.found) +
+            kpi('Nuevas / por actualizar', toBring) +
+            kpi('Ya registradas', d.existing) +
+            kpi('Fuera de rango GPS', d.out_of_range) +
+            kpi('Sin tarifa salarial', d.no_rate) + '</div>';
+
+        if (Number(d.out_of_range) > 0) {
+            h += '<label class="oc-hint" style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;margin-bottom:8px"><input type="checkbox" ' + (otIncludeOor ? 'checked ' : '') + 'onchange="otToggleOor(this.checked)" style="margin-top:3px"><span><b>Incluir también marcaciones fuera de rango GPS</b> (' + nf(d.out_of_range) + '). Entrarán como Pendientes para que las revises antes de aprobar.</span></label>';
+        }
+
+        if (items.length) {
+            h += '<div class="tr-preview-list">' + items.map(x => {
+                const missingRate = x.status === 'sin_tarifa', outOfRange = x.status === 'fuera_rango', isUpd = x.status === 'actualizar', newOor = x.status === 'nuevo_fuera_rango';
+                const badge = outOfRange
+                    ? '<span class="oc-badge off">Fuera de rango GPS</span>'
+                    : missingRate
+                        ? '<span class="oc-badge off">Sin salario en Horas extra</span>'
+                        : '<b>' + money(x.amount) + '</b><span class="oc-badge ' + (isUpd ? 'sch' : 'ok') + '">' + (isUpd ? 'Recalcular pendiente' : (newOor ? 'Nueva · fuera de rango' : 'Nueva')) + '</span>';
+                return '<div class="oc-row"><div class="l"><b>' + esc(x.employee_name || 'Técnico') + ' · ' + dmy(x.date) + '</b>' +
+                    '<span><span class="ot-type ' + esc(x.type) + '">' + esc(TYPES[x.type] || x.type) + '</span> · ' + esc(x.start_time || '—') + ' a ' + esc(x.end_time || '—') + ' · Ref: <b>' + hrs(x.hours) + '</b></span>' +
+                    '</div><div class="tr-preview-item-right">' + badge + '</div></div>';
+            }).join('') + '</div>';
+        } else {
+            h += '<div class="oc-empty">No hay horas extras nuevas ni pendientes por recalcular en este rango de fechas.</div>';
+        }
+
+        if (Number(d.no_rate) > 0) h += '<div class="oc-hint" style="color:#b45309;font-weight:700">Los técnicos marcados "Sin salario en Horas extra" aún no tienen salario configurado en Configuración → Horas extra. Configúralo para poder traerlos.</div>';
+        h += '<div class="tr-preview-actions"><button type="button" class="mx-btn mx-btn-sec" onclick="otPreviewClose()">Cerrar</button>' +
+            '<button type="button" id="ot-preview-import" class="mx-btn mx-btn-pri" onclick="otImportDetected()"' + (toBring > 0 ? '' : ' disabled') + '><i class="fa-solid fa-download"></i> Traer horas extras (' + nf(toBring) + ')</button></div>';
+        prevBody.innerHTML = h;
+    }
+
+    window.otPreviewClose = function () {
+        const m = q('ot-preview-modal');
+        if (m) m.classList.add('hidden');
+        otPreviewData = null;
+        otIncludeOor = false;
+    };
+
+    window.otImportDetected = async function () {
+        if (busy || !otPreviewData) return;
+        const rg = otPreviewData.range || {};
+        const toBring = Number(otPreviewData.new || 0) + Number(otPreviewData.updated || 0);
+        if (!toBring) return showToast('No hay horas extras nuevas o actualizables con tarifa para traer.', 'error');
+        busy = true;
+        const btn = q('ot-preview-import'); if (btn) btn.disabled = true;
+        try {
+            const r = await rpc('ops_ot_detect', Object.assign(auth(), {
+                p_from: rg.from, p_to: rg.to, p_include_out_of_range: otIncludeOor
+            }));
+            if (!r.ok) return showToast(r.msg || 'No se pudieron importar las horas extras.', 'error');
+            const d = r.data || {};
+            if (typeof registrarAuditoria === 'function') registrarAuditoria('CREATE', 'hvac_overtime', 'Detección horas extras ' + rg.from + ' a ' + rg.to + ': ' + (d.created || 0) + ' nuevas, ' + (d.updated || 0) + ' actualizadas');
+            showToast((d.created || 0) + ' nueva(s) importada(s)' + (d.updated ? ' · ' + d.updated + ' pendiente(s) recalculada(s)' : '') + '.');
+            const m = q('ot-preview-modal'); if (m) m.classList.add('hidden');
+            otPreviewData = null;
+            otIncludeOor = false;
+            q('ot-status').value = 'Pendiente';
+            await otLoad();
+        } finally { busy = false; if (btn) btn.disabled = false; }
     };
 
     /* Cortes */
@@ -649,7 +742,8 @@
 
     document.addEventListener('keydown', e => {
         if (e.key !== 'Escape') return;
-        if (q('ot-approve-modal') && !q('ot-approve-modal').classList.contains('hidden')) otCloseApprove();
+        if (q('ot-preview-modal') && !q('ot-preview-modal').classList.contains('hidden')) otPreviewClose();
+        else if (q('ot-approve-modal') && !q('ot-approve-modal').classList.contains('hidden')) otCloseApprove();
         else if (q('ot-manual-modal') && !q('ot-manual-modal').classList.contains('hidden')) otCloseNew();
         else if (q('otcut-modal') && !q('otcut-modal').classList.contains('hidden')) otCloseCuts();
     });
