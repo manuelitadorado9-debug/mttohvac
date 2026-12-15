@@ -152,7 +152,7 @@
             (showRefSub ? '<span class="tr-sub">Ref: ' + hrs(detHrs) + '</span>' : '');
         const horarioTxt = (x.start_at || x.end_at) ? (hm(x.start_at) + ' – ' + hm(x.end_at)) : 'Manual';
         const dblAttr = x.status === 'Aprobado'
-            ? ' class="tr-row-manage" title="Doble clic para devolver a evaluación o eliminar" ondblclick="otRowDbl('' + esc(x.id) + '','' + esc(effectiveCutId) + '')"'
+            ? ' class="tr-row-manage" title="Doble clic para devolver a evaluación o eliminar" ondblclick="otRowDbl(\'' + esc(x.id) + '\',\'' + esc(effectiveCutId) + '\')"'
             : '';
 
         return '<tr' + dblAttr + '>' +
@@ -168,8 +168,8 @@
                 (x.reject_reason ? '<span class="tr-sub">Rechazo: ' + esc(x.reject_reason) + '</span>' : '') +
                 (effectiveCutId ? '<span class="tr-sub"><i class="fa-solid fa-lock"></i> En corte</span>' : '') + '</td>' +
             '<td>' + (!effectiveCutId ? ('<div class="tr-act">' +
-                (x.status === 'Pendiente' ? '<button type="button" class="ok" onclick="otOpenApprove('' + esc(x.id) + '')">Aprobar</button><button type="button" class="no" onclick="otDecide('' + esc(x.id) + '','Rechazado')">Rechazar</button>' : '') +
-                '<button type="button" class="no" style="background:#475569" title="Eliminar registro" onclick="otDelete('' + esc(x.id) + '')"><i class="fa-solid fa-trash"></i></button>' +
+                (x.status === 'Pendiente' ? '<button type="button" class="ok" onclick="otOpenApprove(\'' + esc(x.id) + '\')">Aprobar</button><button type="button" class="no" onclick="otDecide(\'' + esc(x.id) + '\',\'Rechazado\')">Rechazar</button>' : '') +
+                '<button type="button" class="no" style="background:#475569" title="Eliminar registro" onclick="otDelete(\'' + esc(x.id) + '\')"><i class="fa-solid fa-trash"></i></button>' +
                 '</div>') : '') + '</td></tr>';
     }
 
@@ -260,8 +260,8 @@
                             : '<div class="oc-empty">Este corte no contiene registros.</div>';
                         const pg = cutRows.length > PAGE_SIZE
                             ? renderPagerHtml(curPage, cutRows.length, PAGE_SIZE,
-                                'otCutGoPage('' + esc(cutId) + '',' + (curPage - 1) + ')',
-                                'otCutGoPage('' + esc(cutId) + '',' + (curPage + 1) + ')',
+                                'otCutGoPage(\'' + esc(cutId) + '\',' + (curPage - 1) + ')',
+                                'otCutGoPage(\'' + esc(cutId) + '\',' + (curPage + 1) + ')',
                                 'registros en este corte')
                             : '';
                         bodyHtml = '<div class="tr-cut-acc-body">' + tbl + pg + '</div>';
@@ -270,7 +270,7 @@
             }
 
             return '<div class="tr-cut-acc' + (isOpen ? ' is-open' : '') + '">' +
-                '<div class="tr-cut-acc-head" role="button" tabindex="0" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="otToggleCut('' + esc(cutId) + '')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();otToggleCut('' + esc(cutId) + '');}">' +
+                '<div class="tr-cut-acc-head" role="button" tabindex="0" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="otToggleCut(\'' + esc(cutId) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();otToggleCut(\'' + esc(cutId) + '\');}">' +
                 '<div class="tr-cut-acc-left">' +
                 '<span class="tr-cut-chev"><i class="fa-solid fa-chevron-right"></i></span>' +
                 '<div class="tr-cut-acc-info">' +
@@ -285,9 +285,9 @@
                 '<div class="tr-cut-acc-right">' +
                 '<span class="tr-cut-acc-total">' + money(grandTotal) + '</span>' +
                 '<div class="tr-cut-acc-btns" onclick="event.stopPropagation()">' +
-                '<button type="button" class="oc-mini" onclick="otCutOpenDetail('' + esc(cutId) + '')"><i class="fa-solid fa-eye"></i> Detalle</button>' +
-                '<button type="button" class="oc-mini ot-pdf-btn" onclick="otCutPDF('' + esc(cutId) + '','' + lbl + '')"><i class="fa-solid fa-file-pdf"></i> PDF</button>' +
-                (c.status === 'cerrado' ? '<button type="button" class="oc-mini" onclick="otCutRevert('' + esc(cutId) + '')">Revertir</button>' : '') +
+                '<button type="button" class="oc-mini" onclick="otCutOpenDetail(\'' + esc(cutId) + '\')"><i class="fa-solid fa-eye"></i> Detalle</button>' +
+                '<button type="button" class="oc-mini ot-pdf-btn" onclick="otCutPDF(\'' + esc(cutId) + '\',\'' + lbl + '\')"><i class="fa-solid fa-file-pdf"></i> PDF</button>' +
+                (c.status === 'cerrado' ? '<button type="button" class="oc-mini" onclick="otCutRevert(\'' + esc(cutId) + '\')">Revertir</button>' : '') +
                 '</div></div></div>' +
                 bodyHtml +
                 '</div>';
@@ -723,9 +723,9 @@
                 '<span>Cerrado ' + dmy(c.closed_at) + (c.status === 'pagado' && c.paid_at ? ' · Pagado ' + dmy(c.paid_at) : '') + (c.note ? ' · ' + esc(c.note) : '') + '</span></div>' +
                 '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
                 '<span class="oc-badge ' + (c.status === 'pagado' ? 'ok' : 'sch') + '">' + (c.status === 'pagado' ? 'Pagado' : 'Cerrado') + '</span>' +
-                '<button type="button" class="oc-mini" onclick="otCutOpenDetail('' + esc(c.id) + '')"><i class="fa-solid fa-eye"></i> Detalle</button>' +
-                '<button type="button" class="oc-mini ot-pdf-btn" onclick="otCutPDF('' + esc(c.id) + '','' + lbl + '')"><i class="fa-solid fa-file-pdf"></i> PDF</button>' +
-                (c.status === 'cerrado' ? '<button type="button" class="oc-mini" onclick="otCutRevert('' + esc(c.id) + '')">Revertir</button>' : '') +
+                '<button type="button" class="oc-mini" onclick="otCutOpenDetail(\'' + esc(c.id) + '\')"><i class="fa-solid fa-eye"></i> Detalle</button>' +
+                '<button type="button" class="oc-mini ot-pdf-btn" onclick="otCutPDF(\'' + esc(c.id) + '\',\'' + lbl + '\')"><i class="fa-solid fa-file-pdf"></i> PDF</button>' +
+                (c.status === 'cerrado' ? '<button type="button" class="oc-mini" onclick="otCutRevert(\'' + esc(c.id) + '\')">Revertir</button>' : '') +
                 '</div></div>';
         }).join('') : '<div class="oc-empty">Aún no hay cortes de horas extras.</div>';
         otCutPreview();
@@ -1104,9 +1104,9 @@
             '</div>';
         if (cut.note) h += '<div class="oc-card" style="margin:0 14px 12px"><b>Nota:</b> ' + esc(cut.note) + '</div>';
         h += '<div class="trd-act">' +
-            '<button type="button" class="mx-btn mx-btn-pri" onclick="otCutPDF('' + esc(cut.id) + '')"><i class="fa-solid fa-file-pdf"></i> Descargar PDF (todos los técnicos)</button>' +
-            (!paid ? '<button type="button" class="mx-btn mx-btn-pri" style="background:#059669" onclick="otCutPay('' + esc(cut.id) + '')"><i class="fa-solid fa-circle-check"></i> Marcar como pagado</button>' +
-                     '<button type="button" class="mx-btn" onclick="otCutRevertFromDetail('' + esc(cut.id) + '')">Revertir corte</button>' : '') +
+            '<button type="button" class="mx-btn mx-btn-pri" onclick="otCutPDF(\'' + esc(cut.id) + '\')"><i class="fa-solid fa-file-pdf"></i> Descargar PDF (todos los técnicos)</button>' +
+            (!paid ? '<button type="button" class="mx-btn mx-btn-pri" style="background:#059669" onclick="otCutPay(\'' + esc(cut.id) + '\')"><i class="fa-solid fa-circle-check"></i> Marcar como pagado</button>' +
+                     '<button type="button" class="mx-btn" onclick="otCutRevertFromDetail(\'' + esc(cut.id) + '\')">Revertir corte</button>' : '') +
             '</div>';
 
         h += techs.map(tc => {
@@ -1115,7 +1115,7 @@
             const tMeal = tc.rows.reduce((s, x) => s + (Number(x.meal_amount) || 0), 0);
             const tTot  = tOt + tMeal;
             return '<details class="trd-tech"><summary><b>' + docNoDe(tc.consecutive) + '</b><span>' + esc(tc.name) + ' · ' + esc(cargoDe(tc.role)) + '</span><span class="sp"></span><span>' + esc(mesesDe(tc.rows)) + '</span><span>' + hrs(tHrs) + '</span><b>' + money(tTot) + '</b>' +
-                '<button type="button" class="oc-mini" onclick="event.preventDefault();event.stopPropagation();otCutPDF('' + esc(cut.id) + '','','' + esc(tc.id || tc.key) + '')"><i class="fa-solid fa-file-pdf"></i> PDF</button></summary>' +
+                '<button type="button" class="oc-mini" onclick="event.preventDefault();event.stopPropagation();otCutPDF(\'' + esc(cut.id) + '\',\'\',\'' + esc(tc.id || tc.key) + '\')"><i class="fa-solid fa-file-pdf"></i> PDF</button></summary>' +
                 '<div style="overflow-x:auto"><table class="trd-tbl"><thead><tr><th>Fecha</th><th>Cliente</th><th>Tipo</th><th>Horario</th><th class="r">Horas</th><th class="r">HH Extra</th><th class="r">Aliment.</th><th class="r">Total</th></tr></thead><tbody>' +
                 tc.rows.map(x => {
                     const horario = (x.start_at || x.end_at) ? (hm(x.start_at) + ' – ' + hm(x.end_at)) : 'Manual';
