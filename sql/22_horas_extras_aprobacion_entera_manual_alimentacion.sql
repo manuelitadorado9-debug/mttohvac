@@ -25,6 +25,99 @@ update hvac_overtime
    set detected_hours = hours
  where detected_hours is null;
 
+-- 1b) Garantizar índice único de deduplicación y función de resolución salarial por técnico
+create unique index if not exists hvac_overtime_dedupe on hvac_overtime(dedupe_key) where dedupe_key is not null;
+
+create or replace function ops_resolve_ot_rate(
+  p_employee_id text,
+  p_role        text,
+  p_type        text,
+  p_date        date
+)
+returns table(rate_value numeric, rate_ref uuid, source text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_emp  record;
+  v_mx   record;
+  v_mult numeric;
+  v_val  numeric;
+  v_ref  uuid := null;
+  v_id_txt text;
+begin
+  if to_regclass('public.employee_overtime_rates') is not null
+     and coalesce(trim(p_employee_id), '') <> '' then
+    select e.* into v_emp
+      from employee_overtime_rates e
+     where e.employee_id::text = trim(p_employee_id)
+       and e.effective_date <= p_date
+     order by e.effective_date desc
+     limit 1;
+
+    if not found then
+      select e.* into v_emp
+        from employee_overtime_rates e
+       where e.employee_id::text = trim(p_employee_id)
+       order by e.effective_date asc
+       limit 1;
+    end if;
+
+    if found then
+      if coalesce(v_emp.is_manual, false) then
+        v_val := case p_type
+          when 'diurna'    then v_emp.diurna
+          when 'nocturna'  then v_emp.nocturna
+          when 'dominical' then v_emp.dominical
+          when 'festiva'   then v_emp.festiva
+          else null
+        end;
+      else
+        v_mult := case p_type
+          when 'diurna'    then 1.25
+          when 'nocturna'  then 1.75
+          when 'dominical' then case when p_date >= date '2027-07-01' then 2.00 else 1.90 end
+          when 'festiva'   then case when p_date >= date '2027-07-01' then 2.00 else 1.90 end
+          else null
+        end;
+        if coalesce(v_emp.monthly_salary, 0) > 0 and v_mult is not null then
+          v_val := round((v_emp.monthly_salary / 210.0) * v_mult);
+        else
+          v_val := case p_type
+            when 'diurna'    then v_emp.diurna
+            when 'nocturna'  then v_emp.nocturna
+            when 'dominical' then v_emp.dominical
+            when 'festiva'   then v_emp.festiva
+            else null
+          end;
+        end if;
+      end if;
+
+      if v_val is not null and v_val > 0 then
+        v_id_txt := to_jsonb(v_emp)->>'id';
+        if v_id_txt ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+          v_ref := v_id_txt::uuid;
+        end if;
+        return query select v_val::numeric, v_ref, 'employee'::text;
+        return;
+      end if;
+    end if;
+  end if;
+
+  select o.rate_value, o.id into v_mx
+    from overtime_matrix o
+   where lower(trim(o.role_name)) = lower(trim(coalesce(p_role, '')))
+     and o.overtime_type = p_type
+     and o.effective_date <= p_date
+   order by o.effective_date desc
+   limit 1;
+
+  if v_mx.rate_value is not null then
+    return query select v_mx.rate_value::numeric, v_mx.id::uuid, 'role'::text;
+  end if;
+end $$;
+
 -- 2) Configuración de horarios L-V (16:30 / 17:00) y Sábados (12:30 / 13:00)
 update ops_settings
    set value = jsonb_build_object(
@@ -303,6 +396,7 @@ create or replace function ops_ot_preview(
 ) returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   r record; mx record; ex record;
+  v_has_ex boolean;
   v_key text; v_status text; v_amt numeric;
   n_total int := 0; n_new int := 0; n_upd int := 0; n_dup int := 0; n_norate int := 0; n_oor int := 0;
   v_items jsonb := '[]'::jsonb;
@@ -315,15 +409,18 @@ begin
     n_total := n_total + 1;
     v_key := 'ot:' || r.employee_id || ':' || r.work_date || ':' || r.overtime_type;
 
+    ex := null;
     select id, status, cut_id, hours, rate_value, amount into ex
       from hvac_overtime where dedupe_key = v_key;
+    v_has_ex := found;
 
-    if found then
-      -- Si ya existe y está aprobado/rechazado o sin cambios, cuenta como ya registrado
+    if v_has_ex then
+      -- Si ya existe y está aprobado/rechazado o en corte, cuenta como ya registrado
       if ex.status <> 'Pendiente' or ex.cut_id is not null then
         n_dup := n_dup + 1;
         continue;
       end if;
+      mx := null;
       select rt.rate_value, rt.rate_ref into mx
         from ops_resolve_ot_rate(r.employee_id, r.employee_role, r.overtime_type, r.work_date) rt;
       if mx.rate_value is not null and ex.hours = r.hours and ex.rate_value = mx.rate_value then
@@ -332,9 +429,9 @@ begin
       end if;
     end if;
 
-    if r.has_out_of_range then
+    if r.has_out_of_range and not v_has_ex then
       n_oor := n_oor + 1;
-      if not p_include_out_of_range then
+      if not coalesce(p_include_out_of_range, false) then
         if jsonb_array_length(v_items) < 300 then
           v_items := v_items || jsonb_build_array(jsonb_build_object(
             'employee_id', r.employee_id,
@@ -352,6 +449,7 @@ begin
       end if;
     end if;
 
+    mx := null;
     select rt.rate_value, rt.rate_ref into mx
       from ops_resolve_ot_rate(r.employee_id, r.employee_role, r.overtime_type, r.work_date) rt;
 
@@ -361,7 +459,7 @@ begin
       v_amt := null;
     else
       v_amt := round(r.hours * mx.rate_value);
-      if ex.id is not null then
+      if v_has_ex then
         n_upd := n_upd + 1;
         v_status := 'actualizar';
       else
@@ -397,7 +495,9 @@ begin
   );
 end $$;
 
--- 5) Detección e importación de horas extras (admite p_include_out_of_range opcional)
+-- 5) Detección e importación definitiva en hvac_overtime
+--    IMPORTANTE: guarda v_has_ex := found inmediatamente después de consultar hvac_overtime
+--    (antes de llamar a ops_resolve_ot_rate, que sobrescribía la variable global FOUND de PL/pgSQL).
 drop function if exists ops_ot_detect(text, text, date, date);
 drop function if exists ops_ot_detect(text, text, date, date, boolean);
 
@@ -409,7 +509,9 @@ create or replace function ops_ot_detect(
   p_include_out_of_range boolean default false
 ) returns jsonb language plpgsql security definer set search_path = public as $$
 declare
-  r record; mx record; ex record; v_key text; v_amt numeric; v_n int;
+  r record; mx record; ex record;
+  v_has_ex boolean;
+  v_key text; v_amt numeric; v_n int;
   n_new int := 0; n_upd int := 0; n_dup int := 0; n_norate int := 0; n_days int := 0; n_oor int := 0;
   roles_missing text[] := '{}';
 begin
@@ -417,19 +519,24 @@ begin
   if p_from is null or p_to is null or p_to < p_from then raise exception 'Rango de fechas no válido'; end if;
   if p_to - p_from > 92 then raise exception 'Máximo 92 días por detección'; end if;
 
+  perform pg_advisory_xact_lock(hashtext('ops_ot_detect_lock'));
+
   for r in select * from ops_ot_candidates(p_from, p_to, null) loop
     n_days := n_days + 1;
     v_key := 'ot:' || r.employee_id || ':' || r.work_date || ':' || r.overtime_type;
 
+    ex := null;
     select id, status, cut_id into ex from hvac_overtime where dedupe_key = v_key;
+    v_has_ex := found;
 
-    if r.has_out_of_range and not found then
+    if r.has_out_of_range and not v_has_ex then
       n_oor := n_oor + 1;
       if not coalesce(p_include_out_of_range, false) then
         continue;
       end if;
     end if;
 
+    mx := null;
     select rt.rate_value, rt.rate_ref into mx
       from ops_resolve_ot_rate(r.employee_id, r.employee_role, r.overtime_type, r.work_date) rt;
 
@@ -442,7 +549,7 @@ begin
     end if;
     v_amt := round(r.hours * mx.rate_value);
 
-    if found then
+    if v_has_ex then
       if ex.status = 'Pendiente' and ex.cut_id is null then
         if r.has_out_of_range and not coalesce(p_include_out_of_range, false) then
           n_dup := n_dup + 1;
@@ -509,8 +616,9 @@ begin
     if mx.rate_value is null then continue; end if;
     v_amt := round(r.hours * mx.rate_value);
 
+    ex := null;
     select id, status, cut_id into ex from hvac_overtime where dedupe_key = v_key;
-    if found then
+    if ex.id is not null then
       if ex.status = 'Pendiente' and ex.cut_id is null then
         update hvac_overtime
            set hours = r.hours, detected_hours = r.hours, rate_value = mx.rate_value, amount = v_amt, rate_ref = mx.rate_ref,
@@ -777,7 +885,8 @@ begin
   return v_id;
 end $$;
 
-grant execute on function ops_setting_set(text, text, text, jsonb),
+grant execute on function ops_resolve_ot_rate(text, text, text, date),
+  ops_setting_set(text, text, text, jsonb),
   ops_ot_preview(text, text, date, date, boolean),
   ops_ot_detect(text, text, date, date, boolean),
   ops_ot_recalc_day(text, text, text, date),

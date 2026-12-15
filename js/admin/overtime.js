@@ -428,24 +428,30 @@
     window.otImportDetected = async function () {
         if (busy || !otPreviewData) return;
         const rg = otPreviewData.range || {};
+        const fromDate = rg.from || q('ot-from').value;
+        const toDate = rg.to || q('ot-to').value;
         const toBring = Number(otPreviewData.new || 0) + Number(otPreviewData.updated || 0);
         if (!toBring) return showToast('No hay horas extras nuevas o actualizables con tarifa para traer.', 'error');
         busy = true;
         const btn = q('ot-preview-import'); if (btn) btn.disabled = true;
+        let importedOk = false;
         try {
             const r = await rpc('ops_ot_detect', Object.assign(auth(), {
-                p_from: rg.from, p_to: rg.to, p_include_out_of_range: otIncludeOor
+                p_from: fromDate, p_to: toDate, p_include_out_of_range: otIncludeOor
             }));
             if (!r.ok) return showToast(r.msg || 'No se pudieron importar las horas extras.', 'error');
             const d = r.data || {};
-            if (typeof registrarAuditoria === 'function') registrarAuditoria('CREATE', 'hvac_overtime', 'Detección horas extras ' + rg.from + ' a ' + rg.to + ': ' + (d.created || 0) + ' nuevas, ' + (d.updated || 0) + ' actualizadas');
+            if (typeof registrarAuditoria === 'function') registrarAuditoria('CREATE', 'hvac_overtime', 'Detección horas extras ' + fromDate + ' a ' + toDate + ': ' + (d.created || 0) + ' nuevas, ' + (d.updated || 0) + ' actualizadas');
             showToast((d.created || 0) + ' nueva(s) importada(s)' + (d.updated ? ' · ' + d.updated + ' pendiente(s) recalculada(s)' : '') + '.');
+            q('ot-from').value = fromDate;
+            q('ot-to').value = toDate;
+            q('ot-status').value = 'Pendiente';
             const m = q('ot-preview-modal'); if (m) m.classList.add('hidden');
             otPreviewData = null;
             otIncludeOor = false;
-            q('ot-status').value = 'Pendiente';
-            await otLoad();
+            importedOk = true;
         } finally { busy = false; if (btn) btn.disabled = false; }
+        if (importedOk) await otLoad();
     };
 
     /* Cortes */
