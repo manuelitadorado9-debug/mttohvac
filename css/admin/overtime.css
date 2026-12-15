@@ -195,12 +195,16 @@ html #app-main #view-admin-overtime #ot-list .tr-table th:nth-child(2),
 html #app-main #view-admin-overtime #ot-list .tr-table td:nth-child(2) {
   min-width: 200px;
 }
-html #app-main #view-admin-overtime #ot-list .tr-table th:nth-child(5),
-html #app-main #view-admin-overtime #ot-list .tr-table td:nth-child(5),
+html #app-main #view-admin-overtime #ot-list .tr-table th:nth-child(3),
+html #app-main #view-admin-overtime #ot-list .tr-table td:nth-child(3) {
+  min-width: 170px;
+}
 html #app-main #view-admin-overtime #ot-list .tr-table th:nth-child(6),
 html #app-main #view-admin-overtime #ot-list .tr-table td:nth-child(6),
 html #app-main #view-admin-overtime #ot-list .tr-table th:nth-child(7),
-html #app-main #view-admin-overtime #ot-list .tr-table td:nth-child(7) {
+html #app-main #view-admin-overtime #ot-list .tr-table td:nth-child(7),
+html #app-main #view-admin-overtime #ot-list .tr-table th:nth-child(8),
+html #app-main #view-admin-overtime #ot-list .tr-table td:nth-child(8) {
   text-align: right;
 }
 html #app-main #view-admin-overtime #ot-list .tr-table th:last-child,
