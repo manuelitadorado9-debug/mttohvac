@@ -251,7 +251,7 @@
     const setting = (k, d) => Object.assign({}, d, (cfg.settings || {})[k] || {});
 
     function renderMeal() {
-        const meal = setting('meal_night_amount', { amount: 0 }), sch = setting('schedule', { workday_end: '16:30', tolerance_end: '17:00' }), cut = setting('cut_days', { start_day: 11, end_day: 25 });
+        const meal = setting('meal_night_amount', { amount: 0 }), sch = setting('schedule', { workday_end: '16:30', tolerance_end: '17:00', sat_workday_end: '12:30', sat_tolerance_end: '13:00' }), cut = setting('cut_days', { start_day: 11, end_day: 25 });
         ob().innerHTML =
             '<div class="oc-card"><h4><i class="fa-solid fa-utensils"></i> Alimentación nocturna</h4>' +
             '<div class="oc-form"><div class="full"><label>Valor (COP)</label><input id="oc-m-amt" class="input-box text-xs" inputmode="numeric" placeholder="Ej: 20.000" autocomplete="off" value="' + (num(meal.amount) ? _fmtN(num(meal.amount)) : '') + '"></div>' +
@@ -259,10 +259,13 @@
             '<div class="oc-hint">Valor actual: <b>' + money(meal.amount) + '</b>. Con 0 no se reconoce alimentación.</div></div>' +
 
             '<div class="oc-card"><h4><i class="fa-solid fa-clock"></i> Horarios de jornada</h4>' +
-            '<div class="oc-form"><div><label>Fin de jornada</label><input id="oc-s-end" type="time" class="input-box text-xs" value="' + esc(sch.workday_end) + '"></div>' +
-            '<div><label>Tolerancia hasta</label><input id="oc-s-tol" type="time" class="input-box text-xs" value="' + esc(sch.tolerance_end) + '"></div>' +
+            '<div class="oc-form">' +
+            '<div><label>Lunes a Viernes · Fin de jornada</label><input id="oc-s-end" type="time" class="input-box text-xs" value="' + esc(sch.workday_end) + '"></div>' +
+            '<div><label>Lunes a Viernes · Tolerancia hasta</label><input id="oc-s-tol" type="time" class="input-box text-xs" value="' + esc(sch.tolerance_end) + '"></div>' +
+            '<div><label>Sábados · Fin de jornada</label><input id="oc-s-sat-end" type="time" class="input-box text-xs" value="' + esc(sch.sat_workday_end || '12:30') + '"></div>' +
+            '<div><label>Sábados · Tolerancia hasta</label><input id="oc-s-sat-tol" type="time" class="input-box text-xs" value="' + esc(sch.sat_tolerance_end || '13:00') + '"></div>' +
             '<div class="full"><button type="button" class="mx-btn mx-btn-pri" data-act="set-schedule"><i class="fa-solid fa-floppy-disk"></i> Guardar horarios</button></div></div>' +
-            '<div class="oc-hint">La tolerancia no puede ser anterior al fin de jornada.</div></div>' +
+            '<div class="oc-hint">Lunes a viernes: 8:00 a.m. a 4:30 p.m. · Sábados: 8:00 a.m. a 12:30 p.m. La tolerancia no puede ser anterior al fin de jornada.</div></div>' +
 
             '<div class="oc-card"><h4><i class="fa-solid fa-scissors"></i> Días de corte del periodo</h4>' +
             '<div class="oc-form"><div><label>Día de inicio</label><input id="oc-k-start" type="number" min="1" max="31" class="input-box text-xs" value="' + esc(cut.start_day) + '"></div>' +
@@ -408,9 +411,11 @@
             run('ops_setting_set', { p_key: 'meal_night_amount', p_value: { amount: parseMoney(raw) } }, 'Alimentación guardada.', ['UPDATE', 'ops_settings', 'meal_night_amount']);
         } else if (act === 'set-schedule') {
             const end = q('oc-s-end').value, tol = q('oc-s-tol').value;
-            if (!end || !tol) return showToast('Indica ambas horas.', 'error');
-            if (tol < end) return showToast('La tolerancia no puede ser anterior al fin de jornada.', 'error');
-            run('ops_setting_set', { p_key: 'schedule', p_value: { workday_end: end, tolerance_end: tol } }, 'Horarios guardados.', ['UPDATE', 'ops_settings', 'schedule']);
+            const satEnd = q('oc-s-sat-end').value, satTol = q('oc-s-sat-tol').value;
+            if (!end || !tol || !satEnd || !satTol) return showToast('Indica todas las horas de jornada y tolerancia.', 'error');
+            if (tol < end) return showToast('La tolerancia de lunes a viernes no puede ser anterior al fin de jornada.', 'error');
+            if (satTol < satEnd) return showToast('La tolerancia de sábados no puede ser anterior al fin de jornada del sábado.', 'error');
+            run('ops_setting_set', { p_key: 'schedule', p_value: { workday_end: end, tolerance_end: tol, sat_workday_end: satEnd, sat_tolerance_end: satTol } }, 'Horarios guardados.', ['UPDATE', 'ops_settings', 'schedule']);
         } else if (act === 'set-cut') {
             const a = parseInt(q('oc-k-start').value, 10), z = parseInt(q('oc-k-end').value, 10);
             if (!(a >= 1 && a <= 31 && z >= 1 && z <= 31)) return showToast('Los días del corte deben estar entre 1 y 31.', 'error');
