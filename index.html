@@ -867,6 +867,7 @@
                     <div class="ot-actions-bar">
                         <button type="button" id="ot-detect-btn" onclick="otDetect()" class="ot-head-btn ot-head-btn-detect"><i class="fa-solid fa-wand-magic-sparkles"></i> <span>Detectar horas extras</span></button>
                         <button type="button" onclick="otOpenCuts()" class="ot-head-btn ot-head-btn-cuts"><i class="fa-solid fa-scissors"></i> <span>Cortes</span></button>
+                        <button type="button" onclick="otOpenNew()" class="btn-teal ot-head-btn ot-head-btn-new"><i class="fa-solid fa-plus"></i> <span>Registro manual</span></button>
                     </div>
                 </div>
             </div>
@@ -2421,9 +2422,98 @@
     <div class="oc-card" style="margin:0 14px 14px"><h4><i class="fa-solid fa-clock-rotate-left"></i> Cortes realizados</h4><div id="otcut-list"></div></div>
   </div>
 </div>
+<div id="ot-approve-modal" class="mx-modal hidden" onclick="if(event.target===this)otCloseApprove()">
+  <div class="mx-sheet" role="dialog" aria-modal="true" aria-labelledby="otapp-title">
+    <div class="mx-head">
+      <h3 id="otapp-title"><i class="fa-solid fa-circle-check text-emerald-600"></i> Aprobar horas extras</h3>
+      <button type="button" class="mx-x" onclick="otCloseApprove()" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="mx-body">
+      <input type="hidden" id="otapp-id">
+      <div id="otapp-meta" class="ot-app-meta"></div>
+      <div class="ot-app-hours-grid">
+        <div class="ot-app-ref-box">
+          <span class="ot-app-lbl">Referencia detectada</span>
+          <b id="otapp-ref-hrs" class="ot-app-ref-val">—</b>
+          <small id="otapp-ref-sub" class="ot-app-sub"></small>
+        </div>
+        <div class="ot-app-sel-box">
+          <label for="otapp-hours" class="ot-app-lbl">Horas a aprobar (Nómina) *</label>
+          <select id="otapp-hours" class="input-box font-black text-sm" onchange="otUpdateApprovePreview()"></select>
+          <small class="ot-app-sub">Valores enteros para corte de nómina</small>
+        </div>
+      </div>
+      <label class="ot-app-meal-row" for="otapp-meal">
+        <input type="checkbox" id="otapp-meal" onchange="otUpdateApprovePreview()">
+        <div class="ot-app-meal-copy">
+          <b>¿Requiere auxilio de alimentación?</b>
+          <small id="otapp-meal-hint">Marca esta casilla para incluir alimentación en el registro.</small>
+        </div>
+        <span id="otapp-meal-val" class="ot-app-meal-pill">$ 0</span>
+      </label>
+      <div id="otapp-summary" class="ot-app-summary"></div>
+    </div>
+    <div class="mx-foot">
+      <div class="mx-actions">
+        <button type="button" class="mx-btn mx-btn-sec" onclick="otCloseApprove()">Cancelar</button>
+        <button type="button" id="otapp-submit" class="mx-btn mx-btn-pri" style="background:linear-gradient(135deg,#10b981,#059669)" onclick="otConfirmApprove()"><i class="fa-solid fa-check"></i> Confirmar aprobación</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="ot-manual-modal" class="mx-modal hidden" onclick="if(event.target===this)otCloseNew()">
+  <div class="mx-sheet" role="dialog" aria-modal="true" aria-labelledby="otnew-title">
+    <div class="mx-head">
+      <h3 id="otnew-title"><i class="fa-solid fa-user-clock text-teal-600"></i> Registro manual de horas extras</h3>
+      <button type="button" class="mx-x" onclick="otCloseNew()" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="oc-card" style="margin:14px">
+      <div class="oc-form">
+        <div class="full"><label for="otnew-emp">Empleado *</label><select id="otnew-emp" class="input-box text-xs"></select></div>
+        <div><label for="otnew-date">Fecha *</label><input id="otnew-date" type="date" class="input-box text-xs"></div>
+        <div>
+          <label for="otnew-type">Tipo de hora extra *</label>
+          <select id="otnew-type" class="input-box text-xs font-bold">
+            <option value="diurna">Diurna</option>
+            <option value="nocturna">Nocturna</option>
+            <option value="dominical">Dominical</option>
+            <option value="festiva">Festiva</option>
+          </select>
+        </div>
+        <div class="full">
+          <label for="otnew-hours">Cantidad de horas (enteras) *</label>
+          <select id="otnew-hours" class="input-box text-xs font-bold">
+            <option value="1">1 hora</option>
+            <option value="2">2 horas</option>
+            <option value="3">3 horas</option>
+            <option value="4">4 horas</option>
+            <option value="5">5 horas</option>
+            <option value="6">6 horas</option>
+            <option value="7">7 horas</option>
+            <option value="8">8 horas</option>
+            <option value="9">9 horas</option>
+            <option value="10">10 horas</option>
+            <option value="11">11 horas</option>
+            <option value="12">12 horas</option>
+          </select>
+        </div>
+        <div class="full">
+          <label class="ot-app-meal-row" for="otnew-meal" style="margin:2px 0 0">
+            <input type="checkbox" id="otnew-meal">
+            <div class="ot-app-meal-copy">
+              <b>Incluir auxilio de alimentación</b>
+              <small>Aplica el valor configurado en Jornada y corte.</small>
+            </div>
+          </label>
+        </div>
+        <div class="full"><button type="button" class="mx-btn mx-btn-pri" onclick="otSaveNew()"><i class="fa-solid fa-floppy-disk"></i> Guardar (queda Pendiente)</button></div>
+      </div>
+    </div>
+  </div>
+</div>
 <link rel="stylesheet" href="css/admin/transports.css?v=3e">
-<link rel="stylesheet" href="css/admin/overtime.css?v=3d">
-<script id="overtime-module" src="js/admin/overtime.js?v=20261201_3"></script>
+<link rel="stylesheet" href="css/admin/overtime.css?v=3e">
+<script id="overtime-module" src="js/admin/overtime.js?v=20261215_2"></script>
 <script id="transports-module" src="js/admin/transports.js?v=20261208_2"></script>
 <div id="tr-preview-modal" class="mx-modal hidden" onclick="if(event.target===this)trPreviewClose()">
   <div class="mx-sheet" role="dialog" aria-modal="true" aria-labelledby="tr-preview-title">

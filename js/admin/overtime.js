@@ -39,7 +39,40 @@
         box.innerHTML = '<div class="oc-empty">Cargando…</div>';
         const r = await rpc('ops_ot_list', Object.assign(auth(), { p_from: q('ot-from').value || null, p_to: q('ot-to').value || null, p_status: q('ot-status').value || null }));
         if (!r.ok) { rows = []; box.innerHTML = '<div class="oc-err">' + esc(r.msg) + '</div>'; q('ot-kpis').innerHTML = ''; return; }
-        rows = Array.isArray(r.data) ? r.data : []; render();
+        rows = Array.isArray(r.data) ? r.data : []; otPage = 1; render();
+    };
+
+    const PAGE_SIZE = 15;
+    let otPage = 1, approveTarget = null;
+
+    function fmtExactDuration(hVal) {
+        const num = Number(hVal || 0);
+        if (!num || num <= 0) return '0 h';
+        const totalMin = Math.round(num * 60);
+        const h = Math.floor(totalMin / 60), m = totalMin % 60;
+        if (h > 0 && m > 0) return h + ' h ' + m + ' min (' + hrs(num) + ')';
+        if (h > 0) return h + (h === 1 ? ' hora' : ' horas');
+        return m + ' min (' + hrs(num) + ')';
+    }
+
+    function shouldDefaultMeal(x) {
+        if (!x) return false;
+        if (Number(x.meal_amount) > 0) return true;
+        if (['nocturna', 'dominical', 'festiva'].includes(String(x.overtime_type || ''))) return true;
+        if (x.end_at) {
+            const endHm = hm(x.end_at);
+            const cutoff = String(x.work_date || '') < '2025-12-25' ? '21:00' : '19:00';
+            if (endHm !== '—' && endHm > cutoff) return true;
+        }
+        return false;
+    }
+
+    window.otGoPage = function (p) {
+        const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+        otPage = Math.min(Math.max(1, Number(p) || 1), totalPages);
+        render();
+        const el = q('ot-list');
+        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     };
 
     function render() {
@@ -49,29 +82,60 @@
         const aprAmt = sumA(apr, 'amount'), aprMeal = sumA(apr, 'meal_amount');
         q('ot-kpis').innerHTML =
             '<div class="tr-kpi"><span>Pendientes</span><b>' + pen.length + '</b></div>' +
-            '<div class="tr-kpi"><span>Horas pendientes</span><b>' + hrs(sumA(pen, 'hours')) + '</b></div>' +
+            '<div class="tr-kpi"><span>Horas pendientes (ref.)</span><b>' + hrs(sumA(pen, 'hours')) + '</b></div>' +
             '<div class="tr-kpi"><span>Valor pendiente</span><b>' + money(sumA(pen, 'amount')) + '</b></div>' +
-            '<div class="tr-kpi"><span>HH Aprobadas</span><b>' + money(aprAmt) + '</b><span style="text-transform:none;font-weight:700">' + hrs(sumA(apr, 'hours')) + '</span></div>' +
+            '<div class="tr-kpi"><span>HH Aprobadas (Nómina)</span><b>' + money(aprAmt) + '</b><span style="text-transform:none;font-weight:700">' + hrs(sumA(apr, 'hours')) + '</span></div>' +
             (aprMeal > 0 ? '<div class="tr-kpi ot-meal-kpi"><span>Alimentación aprobada</span><b>' + money(aprMeal) + '</b></div>' : '') +
             (aprMeal > 0 ? '<div class="tr-kpi ot-grand-kpi"><span>Total a pagar</span><b>' + money(aprAmt + aprMeal) + '</b></div>' : '');
-        if (!rows.length) { q('ot-list').innerHTML = '<div class="oc-empty">No hay horas extras con estos filtros. Usa «Detectar horas extras» para calcularlas desde la asistencia.</div>'; return; }
+        if (!rows.length) {
+            q('ot-list').innerHTML = '<div class="oc-empty">No hay horas extras con estos filtros. Usa «Detectar horas extras» o «Registro manual».</div>';
+            return;
+        }
+        const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+        otPage = Math.min(Math.max(1, otPage), totalPages);
+        const start = (otPage - 1) * PAGE_SIZE;
+        const pageRows = rows.slice(start, start + PAGE_SIZE);
         const cls = { Pendiente: 'p', Aprobado: 'a', Rechazado: 'r' };
-        q('ot-list').innerHTML = '<table class="tr-table"><thead><tr><th>Fecha</th><th>Empleado</th><th>Tipo</th><th>Horario</th><th style="text-align:right">Horas</th><th style="text-align:right">HH Extra</th><th style="text-align:right">Aliment.</th><th>Estado</th><th></th></tr></thead><tbody>' +
-            rows.map(x => '<tr' + (x.status === 'Aprobado' ? ' class="tr-row-manage" title="Doble clic para devolver a evaluación o eliminar" ondblclick="otRowDbl(\'' + esc(x.id) + '\')"' : '') + '><td>' + dmy(x.work_date) + '</td>' +
-                '<td><b>' + esc(x.employee_name) + '</b>' + (x.employee_role ? '<span class="tr-sub">' + esc(x.employee_role) + '</span>' : '') + '</td>' +
-                '<td><span class="ot-type ' + esc(x.overtime_type) + '">' + esc(TYPES[x.overtime_type] || x.overtime_type) + '</span></td>' +
-                '<td>' + hm(x.start_at) + ' – ' + hm(x.end_at) + '</td>' +
-                '<td class="num">' + hrs(x.hours) + '</td>' +
-                '<td class="num">' + money(x.amount) + '<span class="tr-sub" style="font-weight:600">' + money(x.rate_value) + '/h</span></td>' +
-                '<td class="num">' + (Number(x.meal_amount) > 0 ? '<span class="ot-meal-badge">' + money(x.meal_amount) + '</span>' : '—') + '</td>' +
-                '<td><span class="tr-st ' + cls[x.status] + '">' + esc(x.status) + '</span>' +
-                    (x.reject_reason ? '<span class="tr-sub">Rechazo: ' + esc(x.reject_reason) + '</span>' : '') +
-                    (x.cut_id ? '<span class="tr-sub"><i class="fa-solid fa-lock"></i> En corte</span>' : '') + '</td>' +
-                '<td><div class="tr-act">' +
-                (x.status === 'Pendiente' ? '<button type="button" class="ok" onclick="otDecide(\'' + esc(x.id) + '\',\'Aprobado\')">Aprobar</button><button type="button" class="no" onclick="otDecide(\'' + esc(x.id) + '\',\'Rechazado\')">Rechazar</button>' : '') +
-                (!x.cut_id ? '<button type="button" class="no" style="background:#475569" title="Eliminar registro" onclick="otDelete(\'' + esc(x.id) + '\')"><i class="fa-solid fa-trash"></i></button>' : '') +
-                '</div></td></tr>').join('') +
-            '</tbody></table>';
+
+        const tableHtml = '<div class="overflow-x-auto"><table class="tr-table"><thead><tr><th>Fecha</th><th>Empleado</th><th>Tipo</th><th>Horario</th><th style="text-align:right">Horas</th><th style="text-align:right">HH Extra</th><th style="text-align:right">Aliment.</th><th>Estado</th><th></th></tr></thead><tbody>' +
+            pageRows.map(x => {
+                const isManual = !x.dedupe_key;
+                const detHrs = x.detected_hours != null ? Number(x.detected_hours) : Number(x.hours || 0);
+                const curHrs = Number(x.hours || 0);
+                const showRefSub = x.status === 'Aprobado' && detHrs > 0 && Math.abs(detHrs - curHrs) >= 0.01;
+                const hrsHtml = (x.status === 'Aprobado' ? '<b>' + Math.round(curHrs) + ' h</b>' : hrs(curHrs)) +
+                    (showRefSub ? '<span class="tr-sub">Ref: ' + hrs(detHrs) + '</span>' : '');
+                const horarioTxt = (x.start_at || x.end_at) ? (hm(x.start_at) + ' – ' + hm(x.end_at)) : 'Manual';
+                return '<tr' + (x.status === 'Aprobado' ? ' class="tr-row-manage" title="Doble clic para devolver a evaluación o eliminar" ondblclick="otRowDbl(\'' + esc(x.id) + '\')"' : '') + '>' +
+                    '<td>' + dmy(x.work_date) + '<span class="tr-sub">' + (isManual ? 'Manual' : 'Asistencia') + '</span></td>' +
+                    '<td><b>' + esc(x.employee_name) + '</b>' + (x.employee_role ? '<span class="tr-sub">' + esc(x.employee_role) + '</span>' : '') + '</td>' +
+                    '<td><span class="ot-type ' + esc(x.overtime_type) + '">' + esc(TYPES[x.overtime_type] || x.overtime_type) + '</span></td>' +
+                    '<td>' + horarioTxt + '</td>' +
+                    '<td class="num">' + hrsHtml + '</td>' +
+                    '<td class="num">' + money(x.amount) + '<span class="tr-sub" style="font-weight:600">' + money(x.rate_value) + '/h</span></td>' +
+                    '<td class="num">' + (Number(x.meal_amount) > 0 ? '<span class="ot-meal-badge">' + money(x.meal_amount) + '</span>' : '—') + '</td>' +
+                    '<td><span class="tr-st ' + cls[x.status] + '">' + esc(x.status) + '</span>' +
+                        (x.reject_reason ? '<span class="tr-sub">Rechazo: ' + esc(x.reject_reason) + '</span>' : '') +
+                        (x.cut_id ? '<span class="tr-sub"><i class="fa-solid fa-lock"></i> En corte</span>' : '') + '</td>' +
+                    '<td><div class="tr-act">' +
+                    (x.status === 'Pendiente' ? '<button type="button" class="ok" onclick="otOpenApprove(\'' + esc(x.id) + '\')">Aprobar</button><button type="button" class="no" onclick="otDecide(\'' + esc(x.id) + '\',\'Rechazado\')">Rechazar</button>' : '') +
+                    (!x.cut_id ? '<button type="button" class="no" style="background:#475569" title="Eliminar registro" onclick="otDelete(\'' + esc(x.id) + '\')"><i class="fa-solid fa-trash"></i></button>' : '') +
+                    '</div></td></tr>';
+            }).join('') +
+            '</tbody></table></div>';
+
+        const from = start + 1, to = Math.min(start + PAGE_SIZE, rows.length);
+        const pagerHtml = rows.length > PAGE_SIZE
+            ? '<div class="tr-pager">' +
+              '<span class="tr-pager-meta">Mostrando ' + from + '–' + to + ' de ' + rows.length + ' registros</span>' +
+              '<div class="tr-pager-ctrl">' +
+              '<button type="button" class="tr-pager-btn" ' + (otPage <= 1 ? 'disabled ' : '') + 'onclick="otGoPage(' + (otPage - 1) + ')"><i class="fa-solid fa-chevron-left"></i> Anterior</button>' +
+              '<span class="tr-pager-page">Página ' + otPage + ' / ' + totalPages + '</span>' +
+              '<button type="button" class="tr-pager-btn" ' + (otPage >= totalPages ? 'disabled ' : '') + 'onclick="otGoPage(' + (otPage + 1) + ')">Siguiente <i class="fa-solid fa-chevron-right"></i></button>' +
+              '</div></div>'
+            : '';
+
+        q('ot-list').innerHTML = tableHtml + pagerHtml;
     }
 
     window.otRowDbl = function (id) {
@@ -82,8 +146,112 @@
         }
     };
 
+    /* Ventana de Aprobación con horas enteras (1, 2, 3, 4, 5, 6...) + check de alimentación */
+    window.otOpenApprove = function (id) {
+        if (busy) return;
+        const x = rows.find(r => String(r.id) === String(id));
+        if (!x) return showToast('No se encontró el registro.', 'error');
+        if (x.status !== 'Pendiente') return showToast('Este registro ya fue gestionado.', 'error');
+        approveTarget = x;
+
+        const refNum = Math.max(0, Number(x.detected_hours != null ? x.detected_hours : x.hours) || 0);
+        const suggested = Math.min(24, Math.max(1, Math.round(refNum)));
+        const isWhole = refNum >= 1 && Math.abs(refNum - Math.round(refNum)) < 0.01;
+        const minOpt = isWhole
+            ? Math.max(1, Math.round(refNum) - 1)
+            : Math.max(1, Math.floor(refNum));
+        const maxOpt = Math.min(24, Math.max(minOpt + 1, (isWhole ? Math.round(refNum) : Math.ceil(refNum)) + 1));
+        let opts = '';
+        for (let i = minOpt; i <= maxOpt; i++) {
+            opts += '<option value="' + i + '"' + (i === suggested ? ' selected' : '') + '>' + i + (i === 1 ? ' hora' : ' horas') + '</option>';
+        }
+        q('otapp-id').value = x.id;
+        q('otapp-hours').innerHTML = opts;
+        q('otapp-ref-hrs').textContent = hrs(refNum);
+        q('otapp-ref-sub').textContent = fmtExactDuration(refNum) + (x.start_at || x.end_at ? ' · ' + hm(x.start_at) + ' – ' + hm(x.end_at) : ' · Registro manual');
+
+        const mealCfg = Number(x.configured_meal_amount != null ? x.configured_meal_amount : x.meal_amount) || 0;
+        const defaultMeal = mealCfg > 0 ? shouldDefaultMeal(x) : false;
+        q('otapp-meal').checked = defaultMeal;
+        q('otapp-meal-val').textContent = mealCfg > 0 ? '+ ' + money(mealCfg) : '$ 0 (no configurado)';
+        q('otapp-meal-hint').textContent = mealCfg > 0
+            ? 'Valor unitario configurado en Jornada y corte: ' + money(mealCfg) + '.'
+            : 'Actualmente el valor de alimentación está en $ 0 en Configuración → Jornada y corte.';
+
+        q('otapp-meta').innerHTML =
+            '<div><b>' + esc(x.employee_name) + '</b>' + (x.employee_role ? ' <span style="opacity:.7">(' + esc(x.employee_role) + ')</span>' : '') + '</div>' +
+            '<div style="margin-top:3px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">' +
+            '<span><i class="fa-regular fa-calendar"></i> ' + dmy(x.work_date) + '</span>' +
+            '<span class="ot-type ' + esc(x.overtime_type) + '">' + esc(TYPES[x.overtime_type] || x.overtime_type) + '</span>' +
+            '<span>Tarifa: <b>' + money(x.rate_value) + '/h</b></span>' +
+            '</div>';
+
+        otUpdateApprovePreview();
+        q('ot-approve-modal').classList.remove('hidden');
+    };
+
+    window.otCloseApprove = function () {
+        if (busy) return;
+        approveTarget = null;
+        const m = q('ot-approve-modal');
+        if (m) m.classList.add('hidden');
+    };
+
+    window.otUpdateApprovePreview = function () {
+        const x = approveTarget;
+        if (!x) return;
+        const selHrs = Math.max(1, parseInt(q('otapp-hours').value, 10) || 1);
+        const rate = Number(x.rate_value || 0);
+        const hhTotal = Math.round(selHrs * rate);
+        const mealCfg = Number(x.configured_meal_amount != null ? x.configured_meal_amount : x.meal_amount) || 0;
+        const withMeal = !!q('otapp-meal').checked;
+        const mealVal = withMeal ? mealCfg : 0;
+        const grand = hhTotal + mealVal;
+
+        q('otapp-summary').innerHTML =
+            '<div class="ot-app-sum-line"><span>Horas extras para nómina (' + selHrs + ' h × ' + money(rate) + ')</span><b>' + money(hhTotal) + '</b></div>' +
+            '<div class="ot-app-sum-line"><span>Auxilio de alimentación (' + (withMeal ? 'Sí' : 'No') + ')</span><b>' + money(mealVal) + '</b></div>' +
+            '<div class="ot-app-sum-line total"><span>Total aprobado del registro</span><span>' + money(grand) + '</span></div>';
+    };
+
+    window.otConfirmApprove = async function () {
+        if (busy || !approveTarget) return;
+        const id = approveTarget.id;
+        const approvedHours = parseInt(q('otapp-hours').value, 10);
+        const includeMeal = !!q('otapp-meal').checked;
+        if (!approvedHours || approvedHours < 1) return showToast('Selecciona una cantidad válida de horas.', 'error');
+
+        busy = true;
+        const btn = q('otapp-submit');
+        if (btn) btn.disabled = true;
+        try {
+            const r = await rpc('ops_ot_decide', Object.assign(auth(), {
+                p_id: id,
+                p_decision: 'Aprobado',
+                p_reason: null,
+                p_approved_hours: approvedHours,
+                p_include_meal: includeMeal
+            }));
+            if (!r.ok) return showToast(r.msg, 'error');
+            if (typeof registrarAuditoria === 'function') {
+                registrarAuditoria('UPDATE', 'hvac_overtime', 'Aprobada hora extra ' + id + ' (' + approvedHours + 'h, alim=' + (includeMeal ? 'sí' : 'no') + ')');
+            }
+            approveTarget = null;
+            q('ot-approve-modal').classList.add('hidden');
+            showToast('Hora extra aprobada (' + approvedHours + (approvedHours === 1 ? ' hora' : ' horas') + (includeMeal ? ' + alimentación' : '') + ').');
+        } finally {
+            busy = false;
+            if (btn) btn.disabled = false;
+        }
+        otLoad();
+    };
+
     window.otDecide = async function (id, decision) {
         if (busy) return;
+        if (decision === 'Aprobado') {
+            window.otOpenApprove(id);
+            return;
+        }
         let reason = null;
         if (decision === 'Rechazado') {
             reason = prompt('Motivo del rechazo:');
@@ -95,8 +263,57 @@
             const r = await rpc('ops_ot_decide', Object.assign(auth(), { p_id: id, p_decision: decision, p_reason: reason }));
             if (!r.ok) return showToast(r.msg, 'error');
             if (typeof registrarAuditoria === 'function') registrarAuditoria('UPDATE', 'hvac_overtime', decision + ' hora extra ' + id);
-            showToast(decision === 'Aprobado' ? 'Hora extra aprobada.' : 'Hora extra rechazada.');
+            showToast('Hora extra rechazada.');
         } finally { busy = false; }
+        otLoad();
+    };
+
+    /* Registro manual de horas extras (tercer botón "+ Registro manual" estilo Transportes) */
+    window.otOpenNew = function () {
+        if (!isAdmin()) return showToast('Solo el administrador puede registrar horas extras.', 'error');
+        const users = (systemUsers || []).filter(u => u && u.name && u.role !== 'ADMIN' && (typeof isUserActive !== 'function' || isUserActive(u))).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+        q('otnew-emp').innerHTML = '<option value="">Selecciona un técnico…</option>' + users.map(u => '<option value="' + esc(u.id) + '">' + esc(u.name) + '</option>').join('');
+        q('otnew-date').value = iso(new Date());
+        q('otnew-date').max = iso(new Date());
+        q('otnew-type').value = 'diurna';
+        q('otnew-hours').value = '1';
+        q('otnew-meal').checked = false;
+        q('ot-manual-modal').classList.remove('hidden');
+    };
+
+    window.otCloseNew = function () {
+        if (busy) return;
+        const m = q('ot-manual-modal');
+        if (m) m.classList.add('hidden');
+    };
+
+    window.otSaveNew = async function () {
+        if (busy) return;
+        const u = (systemUsers || []).find(x => String(x.id) === q('otnew-emp').value && (typeof isUserActive !== 'function' || isUserActive(x)));
+        if (!u) return showToast('Selecciona un técnico activo.', 'error');
+        const workDate = q('otnew-date').value;
+        if (!workDate) return showToast('Indica la fecha.', 'error');
+        const otType = q('otnew-type').value;
+        const hoursInt = parseInt(q('otnew-hours').value, 10) || 1;
+        const includeMeal = !!q('otnew-meal').checked;
+
+        busy = true;
+        try {
+            const r = await rpc('ops_ot_add_manual', Object.assign(auth(), {
+                p_employee_id: String(u.id),
+                p_employee_name: u.name,
+                p_employee_role: u.cargo || u.position || u.jobTitle || u.role || '',
+                p_work_date: workDate,
+                p_overtime_type: otType,
+                p_hours: hoursInt,
+                p_include_meal: includeMeal
+            }));
+            if (!r.ok) return showToast(r.msg, 'error');
+            if (typeof registrarAuditoria === 'function') registrarAuditoria('CREATE', 'hvac_overtime', 'Registro manual HH extra de ' + u.name + ' (' + hoursInt + 'h)');
+            showToast('Hora extra manual registrada. Queda pendiente de aprobación.');
+            otCloseNew();
+        } finally { busy = false; }
+        if (q('ot-status') && q('ot-status').value !== 'Pendiente') q('ot-status').value = 'Pendiente';
         otLoad();
     };
 
@@ -430,5 +647,10 @@
         } finally { busy = false; }
     };
 
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && q('otcut-modal') && !q('otcut-modal').classList.contains('hidden')) otCloseCuts(); });
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        if (q('ot-approve-modal') && !q('ot-approve-modal').classList.contains('hidden')) otCloseApprove();
+        else if (q('ot-manual-modal') && !q('ot-manual-modal').classList.contains('hidden')) otCloseNew();
+        else if (q('otcut-modal') && !q('otcut-modal').classList.contains('hidden')) otCloseCuts();
+    });
 })();

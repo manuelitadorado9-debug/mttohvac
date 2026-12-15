@@ -1,4 +1,4 @@
-/* Horas Extras · Etapa 3A/3B · Distribución alineada con Transportes */
+/* Horas Extras · Aprovechamiento total de ancho + Botonera estilo Transportes + Modal de Aprobación */
 
 /* Badges de tipo de hora extra */
 .ot-type{font-size:.62rem;font-weight:900;padding:2px 8px;border-radius:99px;white-space:nowrap;background:var(--card-alt,#e2e8f0);color:var(--text-2,#334155)}
@@ -19,13 +19,15 @@
   :root:not([data-theme="light"]) .ot-type.festiva {background:#431407;color:#fdba74}
 }
 
-/* Cortes */
+/* Cortes y modales propios */
 #otcut-modal .mx-sheet{max-width:560px;max-height:92vh;overflow-y:auto}
+#ot-approve-modal .mx-sheet{max-width:500px}
+#ot-manual-modal .mx-sheet{max-width:540px}
 
 /* Badge de alimentación */
 .ot-meal-badge{display:inline-block;font-size:.65rem;font-weight:800;padding:1px 7px;border-radius:99px;background:#d1fae5;color:#065f46;white-space:nowrap}
 
-/* KPI especial: alimentación — usa variables de tema base, con tinte verde */
+/* KPI especial: alimentación */
 .tr-kpi.ot-meal-kpi{
   background:color-mix(in srgb, var(--card,#fff) 80%, #d1fae5 20%);
   border-color:#a7f3d0
@@ -67,7 +69,13 @@
 .ot-pdf-btn{background:#dc2626!important;color:#fff!important;border-color:#dc2626!important}
 .ot-pdf-btn:hover{background:#b91c1c!important;border-color:#b91c1c!important}
 
-/* Cabecera de Horas Extras: misma distribución que Transportes (filtros compactos a la izquierda, botones uniformes a la derecha) */
+/* Aprovechar el 100% del ancho de la página cuando Horas Extras está activa */
+html #app-main:has(#view-admin-overtime:not(.hidden)) {
+  max-width: none !important;
+  width: 100% !important;
+}
+
+/* Cabecera: filtros compactos a la izquierda y 3 botones idénticos a Transportes (índigo · púrpura · turquesa) a la derecha */
 html #app-main #view-admin-overtime .ot-page-head {
   display: flex;
   flex-direction: column;
@@ -94,7 +102,7 @@ html #app-main #view-admin-overtime .ot-filters {
 html #app-main #view-admin-overtime .ot-field {
   display: flex;
   flex-direction: column;
-  min-width: 146px;
+  min-width: 152px;
 }
 html #app-main #view-admin-overtime .ot-field .input-box {
   height: 40px !important;
@@ -154,6 +162,198 @@ html #app-main #view-admin-overtime .ot-actions-bar > button.ot-head-btn-cuts {
   background: linear-gradient(135deg, #a855f7, #7c3aed) !important;
   box-shadow: 0 6px 14px -6px rgba(124, 58, 237, 0.65) !important;
 }
+html #app-main #view-admin-overtime .ot-actions-bar > button.ot-head-btn-new {
+  background: linear-gradient(135deg, #14c4b4, #0b9e91) !important;
+  box-shadow: 0 6px 14px -6px rgba(13, 148, 136, 0.65) !important;
+}
+
+/* KPIs y Tabla de registros aprovechando todo el ancho disponible */
+html #app-main #view-admin-overtime #ot-kpis.tr-kpis {
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 12px;
+}
+html #app-main #view-admin-overtime #ot-list {
+  width: 100%;
+  padding: 14px 18px;
+}
+html #app-main #view-admin-overtime #ot-list .tr-table {
+  width: 100% !important;
+  min-width: 860px;
+  table-layout: auto;
+  font-size: 0.82rem;
+}
+html #app-main #view-admin-overtime #ot-list .tr-table th {
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  padding: 11px 14px;
+}
+html #app-main #view-admin-overtime #ot-list .tr-table td {
+  padding: 11px 14px;
+  vertical-align: middle;
+}
+html #app-main #view-admin-overtime #ot-list .tr-table th:nth-child(2),
+html #app-main #view-admin-overtime #ot-list .tr-table td:nth-child(2) {
+  min-width: 200px;
+}
+html #app-main #view-admin-overtime #ot-list .tr-table th:nth-child(5),
+html #app-main #view-admin-overtime #ot-list .tr-table td:nth-child(5),
+html #app-main #view-admin-overtime #ot-list .tr-table th:nth-child(6),
+html #app-main #view-admin-overtime #ot-list .tr-table td:nth-child(6),
+html #app-main #view-admin-overtime #ot-list .tr-table th:nth-child(7),
+html #app-main #view-admin-overtime #ot-list .tr-table td:nth-child(7) {
+  text-align: right;
+}
+html #app-main #view-admin-overtime #ot-list .tr-table th:last-child,
+html #app-main #view-admin-overtime #ot-list .tr-table td:last-child {
+  text-align: right;
+  white-space: nowrap;
+  width: 1%;
+}
+html #app-main #view-admin-overtime #ot-list .tr-act {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+html #app-main #view-admin-overtime #ot-list .tr-act button {
+  padding: 6px 11px;
+  font-size: 0.74rem;
+  border-radius: 8px;
+}
+
+/* Ventana de Aprobación de Horas Extras (referencia vs selector entero + check alimentación) */
+.ot-app-meta {
+  padding: 11px 13px;
+  border-radius: 13px;
+  border: 1px solid var(--line, #e2e8f0);
+  background: color-mix(in srgb, var(--card, #fff) 92%, var(--line, #e2e8f0) 8%);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+.ot-app-meta b {
+  font-size: 0.88rem;
+  color: var(--text, #0f172a);
+}
+.ot-app-hours-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.ot-app-ref-box,
+.ot-app-sel-box {
+  padding: 12px 13px;
+  border-radius: 13px;
+  border: 1px solid var(--line, #e2e8f0);
+  background: var(--card, #fff);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+}
+.ot-app-ref-box {
+  background: color-mix(in srgb, var(--card, #fff) 86%, #6366f1 14%);
+  border-color: rgba(99, 102, 241, 0.32);
+}
+.ot-app-lbl {
+  display: block;
+  font-size: 0.66rem !important;
+  font-weight: 900 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-2, #64748b);
+  margin: 0 !important;
+}
+.ot-app-ref-val {
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: var(--text, #0f172a);
+  line-height: 1.15;
+}
+.ot-app-sub {
+  font-size: 0.67rem;
+  color: var(--text-2, #64748b);
+  line-height: 1.25;
+}
+.ot-app-sel-box select.input-box {
+  height: 40px !important;
+  min-height: 40px !important;
+  padding: 0 30px 0 11px !important;
+  font-size: 0.9rem !important;
+  font-weight: 900 !important;
+}
+.ot-app-meal-row {
+  display: flex !important;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 13px;
+  border-radius: 13px;
+  border: 1px solid var(--line, #e2e8f0);
+  background: color-mix(in srgb, var(--card, #fff) 90%, #10b981 10%);
+  cursor: pointer;
+  user-select: none;
+  margin: 0 !important;
+}
+.ot-app-meal-row input[type="checkbox"] {
+  width: 19px;
+  height: 19px;
+  accent-color: #059669;
+  flex: 0 0 19px;
+  cursor: pointer;
+}
+.ot-app-meal-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ot-app-meal-copy b {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--text, #0f172a);
+}
+.ot-app-meal-copy small {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--text-2, #64748b);
+  margin-top: 1px;
+}
+.ot-app-meal-pill {
+  flex: 0 0 auto;
+  font-size: 0.76rem;
+  font-weight: 900;
+  padding: 4px 9px;
+  border-radius: 99px;
+  background: #d1fae5;
+  color: #065f46;
+  white-space: nowrap;
+}
+[data-theme="dark"] .ot-app-meal-pill {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+.ot-app-summary {
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: color-mix(in srgb, var(--card, #fff) 88%, #10b981 12%);
+  font-size: 0.78rem;
+  display: grid;
+  gap: 5px;
+}
+.ot-app-sum-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-2, #475569);
+}
+.ot-app-sum-line.total {
+  padding-top: 6px;
+  margin-top: 2px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.4);
+  font-size: 0.9rem;
+  font-weight: 900;
+  color: var(--text, #0f172a);
+}
 
 @media (max-width: 767.98px) {
   html #app-main #view-admin-overtime .ot-filters {
@@ -172,7 +372,7 @@ html #app-main #view-admin-overtime .ot-actions-bar > button.ot-head-btn-cuts {
     width: 100%;
     margin-left: 0;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
   }
   html #app-main #view-admin-overtime .ot-actions-bar > button.ot-head-btn {
@@ -183,8 +383,11 @@ html #app-main #view-admin-overtime .ot-actions-bar > button.ot-head-btn-cuts {
     font-size: 0.73rem !important;
   }
 }
-@media (max-width: 479.98px) {
+@media (max-width: 520px) {
   html #app-main #view-admin-overtime .ot-actions-bar {
+    grid-template-columns: 1fr;
+  }
+  .ot-app-hours-grid {
     grid-template-columns: 1fr;
   }
 }
