@@ -11144,31 +11144,35 @@ async function authPedirNuevaClave() {
                     statusBadge += `<div class="text-[10px] text-slate-500 mt-1">Matriz ${esc(hvacMatrixBase(o))}: <b>${HVAC_ST_LABEL[ms]}</b> (${okParts}/${mParts.length} partes)</div>`;
                 }
 
-                // Subtítulo limpio debajo del cliente: SOLO NOMBRE de equipos (nunca el código)
+                // Subtítulo limpio debajo del cliente: SOLO para Correctivos y Revisiones (nunca Preventivos) y solo NOMBRE de equipos
                 const rType = typeof billingRoutineType === 'function' ? billingRoutineType(o) : 'PREVENTIVO';
                 const isCorOrRev = rType === 'CORRECTIVO' || rType === 'REVISION';
-                const eqNameList = [];
-                let missingEqForPage = false;
-                eqIds.forEach(eqId => {
-                    const eq = equipmentCatalog.find(e => String(e.id) === String(eqId) || String(e.code) === String(eqId));
-                    if (eq) {
-                        const cleanName = String(eq.name || eq.type || 'Equipo sin nombre').trim();
-                        if (cleanName) eqNameList.push(cleanName);
-                    } else {
-                        missingEqForPage = true;
-                    }
-                });
-                if (missingEqForPage && typeof window.hvacHydrateHistoryPageEquipments === 'function') {
-                    window.hvacHydrateHistoryPageEquipments(pageList);
-                }
-
                 let clientSubHtml = '';
-                if (eqNameList.length > 0) {
-                    const shown = eqNameList.slice(0, 2).map(esc).join(' · ');
-                    const extra = eqNameList.length > 2 ? ` <span class="text-slate-400 font-semibold">+${eqNameList.length - 2} más</span>` : '';
-                    clientSubHtml = `<div class="text-[11px] font-semibold text-slate-600 mt-0.5 leading-snug max-w-xs truncate" title="${esc(eqNameList.join(' · '))}">${shown}${extra}</div>`;
-                } else if (o.zoneName) {
-                    clientSubHtml = `<div class="text-[11px] font-medium text-slate-500 mt-0.5">${esc(o.zoneName)}</div>`;
+                if (isCorOrRev) {
+                    const eqNameList = [];
+                    let missingEqForPage = false;
+                    eqIds.forEach(eqId => {
+                        const eq = equipmentCatalog.find(e => String(e.id) === String(eqId) || String(e.code) === String(eqId));
+                        if (eq) {
+                            const cleanName = String(eq.name || eq.type || 'Equipo sin nombre').trim();
+                            if (cleanName) eqNameList.push(cleanName);
+                        } else {
+                            missingEqForPage = true;
+                        }
+                    });
+                    if (missingEqForPage && typeof window.hvacHydrateHistoryPageEquipments === 'function') {
+                        window.hvacHydrateHistoryPageEquipments(pageList.filter(item => {
+                            const t = typeof billingRoutineType === 'function' ? billingRoutineType(item) : 'PREVENTIVO';
+                            return t === 'CORRECTIVO' || t === 'REVISION';
+                        }));
+                    }
+                    if (eqNameList.length > 0) {
+                        const shown = eqNameList.slice(0, 2).map(esc).join(' · ');
+                        const extra = eqNameList.length > 2 ? ` <span class="text-slate-400 font-semibold">+${eqNameList.length - 2} más</span>` : '';
+                        clientSubHtml = `<div class="text-[11px] font-semibold text-slate-600 mt-0.5 leading-snug max-w-xs truncate" title="${esc(eqNameList.join(' · '))}">${shown}${extra}</div>`;
+                    } else if (o.zoneName) {
+                        clientSubHtml = `<div class="text-[11px] font-medium text-slate-500 mt-0.5">${esc(o.zoneName)}</div>`;
+                    }
                 }
 
                 const isAiOpen = !!(window.hvacAiExpandedOrders && window.hvacAiExpandedOrders.has(String(o.id)));
