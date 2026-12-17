@@ -4709,7 +4709,7 @@ async function authPedirNuevaClave() {
             if (equipmentIds.length === 0) return showToast("Selecciona al menos un equipo.", "error");
 
             const orderId = item.type === 'CORRECTIVO' ? await reservePrevId('CORRECTIVO') : newUniqueId('ORD-IND', workOrders); // COR-0001 para correctivos
-            const orderObj = { id: orderId, client: item.client, date, technician, technicians, equipmentIds, executions: {}, status: 'PENDING', clientSignature: null, invoice: null, createdAt: new Date().toISOString(), maintenanceType: item.type === 'CORRECTIVO' ? 'CORRECTIVO' : 'OTRO' };
+            const orderObj = { id: orderId, client: item.client, date, technician, technicians, equipmentIds, executions: {}, status: 'PENDING', clientSignature: null, invoice: null, createdAt: new Date().toISOString(), maintenanceType: item.type === 'CORRECTIVO' ? 'CORRECTIVO' : 'OTRO', tipoRutina: item.type === 'CORRECTIVO' ? 'CORRECTIVO' : 'OTRO' };
             linkClientFields(orderObj, item.client);
 
             workOrders.push(orderObj);

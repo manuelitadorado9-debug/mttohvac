@@ -244,12 +244,13 @@
         // Se muestran rutinas PREVENTIVAS, de REVISIÓN y correctivos planificados. Las órdenes de la agenda de correctivos son exclusivas del administrador.
         function isPreventiveOrder(o) {
             if (!o) return false;
-            const id = String(o.id || '');
+            const id = String(o.id || '').trim().toUpperCase();
             if (id.startsWith('HIST-') || id.startsWith('ORD-IND-')) return false;
+            if (/^COR(?:RECTIVO)?[-_]/.test(id)) return true;                             // correctivos con consecutivo COR- (Planificación o Agenda)
             const t = String(o.maintenanceType || o.type || 'PREVENTIVO').toUpperCase();
             const planned = String(o.tipoRutina || '').toUpperCase();
             if (t === 'REVISION' || t === 'REV' || planned === 'REVISION') return true;     // revisión técnica planificada por el administrador
-            if (t === 'CORRECTIVO' || t === 'COR') return planned === 'CORRECTIVO';       // correctivo planificado en Planificación; los de la agenda siguen siendo solo del admin
+            if (t === 'CORRECTIVO' || t === 'COR' || planned === 'CORRECTIVO') return true; // correctivos (Planificación y Agenda de Gestión)
             return t === 'PREVENTIVO';
         }
 
