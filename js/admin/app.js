@@ -4467,12 +4467,12 @@ async function authPedirNuevaClave() {
                 'Cerrado': 'bg-slate-100 text-slate-600 border border-slate-200'
             };
 
-            list.innerHTML = groups.map(group => {
-                const multiBadge = group.revisions.length > 1
-                    ? `<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-100">${group.revisions.length} revisiones</span>`
+            const renderGroupCard = (group, revs, isResolvedSection) => {
+                const multiBadge = revs.length > 1
+                    ? `<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-100">${revs.length} revisiones</span>`
                     : '';
 
-                const revisionsHtml = group.revisions.map(p => {
+                const revisionsHtml = revs.map(p => {
                     const ord = p.orderId ? workOrders.find(o => String(o.id) === String(p.orderId)) : null;
                     const reported = p.reportedAt
                         ? String(p.reportedAt).split('T')[0]
@@ -4506,7 +4506,7 @@ async function authPedirNuevaClave() {
                     </div>`;
                 }).join('');
 
-                return `<div class="p-3.5 bg-white border border-slate-200/80 rounded-2xl shadow-sm">
+                return `<div class="p-3.5 ${isResolvedSection ? 'bg-slate-50/70 border-slate-200/70' : 'bg-white border-slate-200/80 shadow-sm'} border rounded-2xl">
                     <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-100">
                         <div class="flex flex-wrap items-center gap-2 min-w-0">
                             <span class="font-mono font-black text-slate-900 text-xs bg-slate-100 px-2 py-0.5 rounded-md">${corrEsc(group.code)}</span>
@@ -4519,7 +4519,46 @@ async function authPedirNuevaClave() {
                         ${revisionsHtml}
                     </div>
                 </div>`;
-            }).join('');
+            };
+
+            // Separar activos (Pendiente primero, luego Programado) de Resueltos (plegados al final)
+            const activeGroups = [];
+            const resolvedGroups = [];
+            groups.forEach(group => {
+                const activeRevs = group.revisions
+                    .filter(p => p.state !== 'Resuelto')
+                    .sort((a, b) => (a.state === 'Pendiente' ? 0 : 1) - (b.state === 'Pendiente' ? 0 : 1));
+                const resolvedRevs = group.revisions.filter(p => p.state === 'Resuelto');
+                if (activeRevs.length) activeGroups.push({ group, revs: activeRevs, hasPending: activeRevs.some(p => p.state === 'Pendiente') });
+                if (resolvedRevs.length) resolvedGroups.push({ group, revs: resolvedRevs });
+            });
+            activeGroups.sort((a, b) => (b.hasPending ? 1 : 0) - (a.hasPending ? 1 : 0));
+
+            let html = '';
+            if (activeGroups.length) {
+                html += activeGroups.map(x => renderGroupCard(x.group, x.revs, false)).join('');
+            } else {
+                html += '<div class="text-center py-6 text-emerald-700 font-semibold text-xs bg-emerald-50/60 rounded-2xl border border-emerald-200/70"><i class="fa-solid fa-circle-check mr-1.5"></i>No hay revisiones pendientes ni programadas para este cliente.</div>';
+            }
+
+            if (resolvedGroups.length) {
+                const totalResRevs = resolvedGroups.reduce((s, x) => s + x.revs.length, 0);
+                html += `<details class="mt-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 overflow-hidden">
+                    <summary class="cursor-pointer select-none px-4 py-3 flex items-center justify-between gap-2 text-xs font-bold text-slate-700 hover:bg-slate-100/80 transition">
+                        <span class="inline-flex items-center gap-2">
+                            <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                            <span>Resueltos</span>
+                            <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">${totalResRevs} revisión(es) · ${resolvedGroups.length} equipo(s)</span>
+                        </span>
+                        <span class="text-[11px] font-semibold text-teal-700">Ver / ocultar</span>
+                    </summary>
+                    <div class="p-3 pt-2 space-y-2.5 border-t border-slate-200/70">
+                        ${resolvedGroups.map(x => renderGroupCard(x.group, x.revs, true)).join('')}
+                    </div>
+                </details>`;
+            }
+
+            list.innerHTML = html;
         }
 
         function resolveCorrectiveEquipment(itemId, revOrEqKey) {
