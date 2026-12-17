@@ -855,6 +855,36 @@
         return { d, cut: d.cut || {}, techs };
     }
 
+    /* Resuelve el número de centro de costo de un cliente por ID o por nombre */
+    function resolveCostCenterNumber(clientId, clientName) {
+        const cat = (typeof clientsCatalog !== 'undefined' && Array.isArray(clientsCatalog)) ? clientsCatalog : [];
+        const getCC = c => c ? String(c.costCenterNumber || c.costCenterCode || c.costCenter || '').trim() : '';
+        if (clientId != null && String(clientId).trim() !== '') {
+            const byId = cat.find(c => c && String(c.id) === String(clientId).trim());
+            const cc = getCC(byId);
+            if (cc) return cc;
+        }
+        const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+        const parts = String(clientName || '').split(/\s*(?:→|->|\/)\s*/).map(s => s.trim()).filter(Boolean);
+        if (!parts.length) return '-';
+        const found = [];
+        parts.forEach(part => {
+            const k = norm(part);
+            if (!k) return;
+            const byName = cat.find(c => c && norm(c.name) === k);
+            const cc = getCC(byName);
+            if (cc && !found.includes(cc)) found.push(cc);
+        });
+        return found.length ? found.join(' / ') : '-';
+    }
+
+    async function ensureClientsLoadedForPdf() {
+        if ((typeof clientsCatalog === 'undefined' || !Array.isArray(clientsCatalog) || !clientsCatalog.length)
+            && typeof hvacRefreshOfficialClients === 'function') {
+            try { await hvacRefreshOfficialClients(); } catch (_) {}
+        }
+    }
+
     window.otCutPDF = async function (cutId, label, onlyEmployeeId) {
         if (busy) return;
         busy = true;
@@ -869,6 +899,8 @@
                 if (typeof afcLoadCajaReceiptLetterhead !== 'function') throw new Error('No se pudo cargar el membrete oficial. Recarga la página.');
                 letterhead = await afcLoadCajaReceiptLetterhead();
             } catch (e) { return showToast(e && e.message ? e.message : 'No se pudo cargar el encabezado y pie de página.', 'error'); }
+
+            await ensureClientsLoadedForPdf();
 
             const res = await otCutFetch(cutId);
             if (res.err) return showToast(res.err, 'error');
@@ -903,10 +935,19 @@
                 doc.text(text.toUpperCase(), M + 3, y + 4.4);
                 y += 6.4;
             };
+
+            /* Dibuja un check vectorial limpio en jsPDF (Helvetica estándar no soporta glifo Unicode ✓) */
+            const drawVectorCheck = (cx, cy) => {
+                doc.setDrawColor(5, 150, 105);
+                doc.setLineWidth(0.55);
+                doc.line(cx - 1.5, cy + 0.1, cx - 0.35, cy + 1.25);
+                doc.line(cx - 0.35, cy + 1.25, cx + 1.75, cy - 1.15);
+            };
+
             const drawTable = (cols, rowsData) => {
                 const header = () => {
                     doc.setFillColor(226, 232, 240); doc.rect(M, y, CW, 6, 'F');
-                    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.2); doc.setTextColor(15, 23, 42);
+                    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.4); doc.setTextColor(15, 23, 42);
                     let x = M;
                     cols.forEach(c => {
                         if (c.right) doc.text(c.h, x + c.w - 2, y + 4, { align: 'right' });
@@ -919,26 +960,37 @@
                 header();
                 rowsData.forEach((row, i) => {
                     const wrapped = row.map((cell, ci) => {
-                        doc.setFont('helvetica', ci === cols.length - 1 ? 'bold' : 'normal'); doc.setFontSize(7.2);
+                        if (cols[ci].check) return [''];
+                        const isBold = !!cols[ci].bold || (ci === cols.length - 1 && !cols[ci].check);
+                        doc.setFont('helvetica', isBold ? 'bold' : 'normal'); doc.setFontSize(7.4);
                         return doc.splitTextToSize(clean(cell), cols[ci].w - 3.5);
                     });
-                    const rowH = Math.max(...wrapped.map(l => l.length), 1) * 3.5 + 3.4;
+                    const rowH = Math.max(...wrapped.map(l => l.length), 1) * 3.6 + 3.4;
                     if (y + rowH > BOTTOM) { newPage(); header(); }
                     if (i % 2 === 1) { doc.setFillColor(244, 247, 251); doc.rect(M, y, CW, rowH, 'F'); }
                     let x = M;
                     wrapped.forEach((lines, ci) => {
-                        const last = ci === cols.length - 1;
-                        doc.setFont('helvetica', last ? 'bold' : 'normal'); doc.setFontSize(7.2); doc.setTextColor(30, 41, 59);
-                        if (cols[ci].right) doc.text(lines, x + cols[ci].w - 2, y + 4.1, { align: 'right' });
-                        else if (cols[ci].center) doc.text(lines, x + cols[ci].w / 2, y + 4.1, { align: 'center' });
-                        else doc.text(lines, x + 2, y + 4.1);
+                        if (cols[ci].check) {
+                            if (row[ci] === true) {
+                                drawVectorCheck(x + cols[ci].w / 2, y + rowH / 2 - 0.2);
+                            } else {
+                                doc.setFont('helvetica', 'normal'); doc.setFontSize(7.4); doc.setTextColor(148, 163, 184);
+                                doc.text('-', x + cols[ci].w / 2, y + 4.2, { align: 'center' });
+                            }
+                            x += cols[ci].w;
+                            return;
+                        }
+                        const isBold = !!cols[ci].bold || (ci === cols.length - 1 && !cols[ci].check);
+                        doc.setFont('helvetica', isBold ? 'bold' : 'normal'); doc.setFontSize(7.4); doc.setTextColor(30, 41, 59);
+                        if (cols[ci].right) doc.text(lines, x + cols[ci].w - 2, y + 4.2, { align: 'right' });
+                        else if (cols[ci].center) doc.text(lines, x + cols[ci].w / 2, y + 4.2, { align: 'center' });
+                        else doc.text(lines, x + 2, y + 4.2);
                         x += cols[ci].w;
                     });
                     doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.2); doc.line(M, y + rowH, M + CW, y + rowH);
                     y += rowH;
                 });
             };
-            const moneyPdf = n => '$ ' + _fmtN(Math.round(Number(n) || 0));
             const hrsPdf = n => _fmtN(Math.round(Number(n || 0) * 100) / 100) + ' h';
 
             techs.forEach((tech, ti) => {
@@ -946,9 +998,7 @@
                 techFirstPage = doc.getNumberOfPages();
 
                 const totHours = tech.rows.reduce((s, x) => s + (Number(x.hours) || 0), 0);
-                const totOt    = tech.rows.reduce((s, x) => s + (Number(x.amount) || 0), 0);
-                const totMeal  = tech.rows.reduce((s, x) => s + (Number(x.meal_amount) || 0), 0);
-                const totGrand = totOt + totMeal;
+                const mealCount = tech.rows.filter(x => Number(x.meal_amount) > 0).length;
                 const docNo = docNoDe(tech.consecutive);
 
                 doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(15, 23, 42);
@@ -957,13 +1007,14 @@
                 doc.text('Documento N.º ' + docNo, PW / 2, y + 10.5, { align: 'center' });
                 y += 16;
 
+                /* Ficha superior sin valores monetarios ("TOTAL A LEGALIZAR" queda solo interno en el panel) */
                 const info = [
                     ['Técnico', tech.name],
                     ['Cargo', cargoDe(tech.role)],
                     ['Periodo del corte', dmyPdf(cut.period_start) + ' al ' + dmyPdf(cut.period_end)],
                     ['Mes', mesesDe(tech.rows)],
                     ['Horas aprobadas', hrsPdf(totHours) + ' (' + tech.rows.length + ' reg.)'],
-                    ['Total a legalizar', moneyPdf(totGrand)]
+                    ['Auxilios de alimentación', mealCount > 0 ? String(mealCount) : '0']
                 ];
                 const colW = CW / 2;
                 for (let i = 0; i < info.length; i += 2) {
@@ -985,53 +1036,68 @@
                 y += 6;
 
                 sectionTitle('Detalle de horas extras');
-                // Ancho total CW = 185.9 mm -> 20 + 51 + 21 + 23 + 14 + 24 + 21 + 11.9 = 185.9
+                // Columnas limpias sin montos en $: Fecha, Cliente, C. Costo, Tipo, Horario, Horas, Aliment. (check)
                 drawTable(
                     [
-                        { h: 'Fecha',    w: 20 },
-                        { h: 'Cliente',  w: 47 },
-                        { h: 'Tipo',     w: 20 },
+                        { h: 'Fecha',    w: 23 },
+                        { h: 'Cliente',  w: 63 },
+                        { h: 'C. Costo', w: 24, center: true },
+                        { h: 'Tipo',     w: 22 },
                         { h: 'Horario',  w: 23, center: true },
-                        { h: 'Horas',    w: 14, right: true },
-                        { h: 'Val. HH',  w: 21, right: true },
-                        { h: 'Aliment.', w: 19, right: true },
-                        { h: 'Total',    w: CW - 164, right: true }
+                        { h: 'Horas',    w: 15, right: true, bold: true },
+                        { h: 'Aliment.', w: CW - 170, center: true, check: true }
                     ],
                     tech.rows.map(x => {
                         const horario = (x.start_at || x.end_at) ? (hm(x.start_at) + '-' + hm(x.end_at)) : 'Manual';
-                        const rowTot = (Number(x.amount) || 0) + (Number(x.meal_amount) || 0);
                         return [
                             dmyPdf(x.work_date),
                             x.client_name || '-',
+                            resolveCostCenterNumber(x.client_id, x.client_name),
                             TYPES[x.overtime_type] || x.overtime_type || '-',
                             horario,
                             hrsPdf(x.hours),
-                            moneyPdf(x.amount),
-                            Number(x.meal_amount) > 0 ? moneyPdf(x.meal_amount) : '-',
-                            moneyPdf(rowTot)
+                            Number(x.meal_amount) > 0
                         ];
                     })
                 );
                 y += 6;
 
-                sectionTitle('Resumen');
+                /* Consolidado contabilizado por técnico (solo cantidades de horas y alimentación, sin valores en $) */
+                sectionTitle('Consolidado contabilizado');
+                const byType = { diurna: 0, nocturna: 0, dominical: 0, festiva: 0 };
+                tech.rows.forEach(x => {
+                    const k = String(x.overtime_type || '').toLowerCase();
+                    if (Object.prototype.hasOwnProperty.call(byType, k)) byType[k] += Number(x.hours) || 0;
+                });
                 const summaryRows = [
-                    ['Cantidad de registros', String(tech.rows.length)],
-                    ['Total horas extras aprobadas', hrsPdf(totHours)],
-                    ['Valor horas extras', moneyPdf(totOt)]
+                    ['Registros contabilizados', String(tech.rows.length)]
                 ];
-                if (totMeal > 0) summaryRows.push(['Valor auxilio de alimentación', moneyPdf(totMeal)]);
-                summaryRows.push(['Total general a legalizar', moneyPdf(totGrand)]);
-                drawTable([{ h: 'Concepto', w: CW - 50 }, { h: 'Valor', w: 50, right: true }], summaryRows);
+                [['diurna', 'Horas extras diurnas'], ['nocturna', 'Horas extras nocturnas'], ['dominical', 'Horas extras dominicales'], ['festiva', 'Horas extras festivas']].forEach(([k, lbl]) => {
+                    if (byType[k] > 0) summaryRows.push([lbl, hrsPdf(byType[k])]);
+                });
+                summaryRows.push(['Total horas extras aprobadas', hrsPdf(totHours)]);
+                summaryRows.push(['Auxilios de alimentación aprobados', String(mealCount)]);
 
-                /* Firma: únicamente el técnico */
-                ensure(34);
+                drawTable([{ h: 'Concepto', w: CW - 50 }, { h: 'Cantidad', w: 50, right: true }], summaryRows);
+
+                /* Firmas: Técnico y Director de Mantenimiento */
+                ensure(36);
                 y += 22;
-                const sigW = 80, sx = M + (CW - sigW) / 2;
+                const sigW = 74, sigGap = 22;
+                const sx1 = M + (CW - (sigW * 2 + sigGap)) / 2;
+                const sx2 = sx1 + sigW + sigGap;
                 doc.setDrawColor(100, 116, 139); doc.setLineWidth(0.3);
-                doc.line(sx, y, sx + sigW, y);
+                doc.line(sx1, y, sx1 + sigW, y);
+                doc.line(sx2, y, sx2 + sigW, y);
+
                 doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(15, 23, 42);
-                doc.text(doc.splitTextToSize(clean(tech.name), sigW).slice(0, 2), PW / 2, y + 5, { align: 'center' });
+                doc.text(doc.splitTextToSize(clean(tech.name), sigW - 2).slice(0, 2), sx1 + sigW / 2, y + 4.6, { align: 'center' });
+                doc.text('Director de Mantenimiento', sx2 + sigW / 2, y + 4.6, { align: 'center' });
+
+                doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(100, 116, 139);
+                doc.text('Firma del Técnico', sx1 + sigW / 2, y + 9.2, { align: 'center' });
+                doc.text('Firma y Aprobación', sx2 + sigW / 2, y + 9.2, { align: 'center' });
+
                 pageRanges.push([techFirstPage, doc.getNumberOfPages()]);
             });
 

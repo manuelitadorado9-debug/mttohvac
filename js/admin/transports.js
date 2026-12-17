@@ -587,6 +587,36 @@
         return { d, cut: d.cut || {}, techs };
     }
 
+    /* Resuelve el número de centro de costo de un cliente por ID o por nombre */
+    function resolveCostCenterNumber(clientId, clientName) {
+        const cat = (typeof clientsCatalog !== 'undefined' && Array.isArray(clientsCatalog)) ? clientsCatalog : [];
+        const getCC = c => c ? String(c.costCenterNumber || c.costCenterCode || c.costCenter || '').trim() : '';
+        if (clientId != null && String(clientId).trim() !== '') {
+            const byId = cat.find(c => c && String(c.id) === String(clientId).trim());
+            const cc = getCC(byId);
+            if (cc) return cc;
+        }
+        const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+        const parts = String(clientName || '').split(/\s*(?:→|->|\/)\s*/).map(s => s.trim()).filter(Boolean);
+        if (!parts.length) return '-';
+        const found = [];
+        parts.forEach(part => {
+            const k = norm(part);
+            if (!k) return;
+            const byName = cat.find(c => c && norm(c.name) === k);
+            const cc = getCC(byName);
+            if (cc && !found.includes(cc)) found.push(cc);
+        });
+        return found.length ? found.join(' / ') : '-';
+    }
+
+    async function ensureClientsLoadedForPdf() {
+        if ((typeof clientsCatalog === 'undefined' || !Array.isArray(clientsCatalog) || !clientsCatalog.length)
+            && typeof hvacRefreshOfficialClients === 'function') {
+            try { await hvacRefreshOfficialClients(); } catch (_) {}
+        }
+    }
+
     window.trCutPDF = async function (cutId, label, onlyEmployeeId) {
         if (busy) return;
         busy = true;
@@ -602,6 +632,8 @@
                 if (typeof afcLoadCajaReceiptLetterhead !== 'function') throw new Error('No se pudo cargar el membrete oficial. Recarga la página.');
                 letterhead = await afcLoadCajaReceiptLetterhead();
             } catch (e) { return showToast(e && e.message ? e.message : 'No se pudo cargar el encabezado y pie de página.', 'error'); }
+
+            await ensureClientsLoadedForPdf();
 
             const res = await trCutFetch(cutId);
             if (res.err) return showToast(res.err, 'error');
@@ -640,29 +672,32 @@
             const drawTable = (cols, rowsData) => {
                 const header = () => {
                     doc.setFillColor(226, 232, 240); doc.rect(M, y, CW, 6, 'F');
-                    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(15, 23, 42);
+                    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.2); doc.setTextColor(15, 23, 42);
                     let x = M;
                     cols.forEach(c => {
-                        if (c.right) doc.text(c.h, x + c.w - 2, y + 4, { align: 'right' }); else doc.text(c.h, x + 2, y + 4);
+                        if (c.right) doc.text(c.h, x + c.w - 2, y + 4, { align: 'right' });
+                        else if (c.center) doc.text(c.h, x + c.w / 2, y + 4, { align: 'center' });
+                        else doc.text(c.h, x + 2, y + 4);
                         x += c.w;
                     });
                     y += 6;
                 };
                 header();
                 rowsData.forEach((row, i) => {
-                    // Se mide con la MISMA fuente con la que se dibuja (si no, el texto se sobrepone)
                     const wrapped = row.map((cell, ci) => {
-                        doc.setFont('helvetica', ci === cols.length - 1 ? 'bold' : 'normal'); doc.setFontSize(7.5);
-                        return doc.splitTextToSize(clean(cell), cols[ci].w - 4);
+                        doc.setFont('helvetica', ci === cols.length - 1 ? 'bold' : 'normal'); doc.setFontSize(7.2);
+                        return doc.splitTextToSize(clean(cell), cols[ci].w - 3.5);
                     });
-                    const rowH = Math.max(...wrapped.map(l => l.length), 1) * 3.6 + 3.4;
+                    const rowH = Math.max(...wrapped.map(l => l.length), 1) * 3.5 + 3.4;
                     if (y + rowH > BOTTOM) { newPage(); header(); }
                     if (i % 2 === 1) { doc.setFillColor(244, 247, 251); doc.rect(M, y, CW, rowH, 'F'); }
                     let x = M;
                     wrapped.forEach((lines, ci) => {
                         const last = ci === cols.length - 1;
-                        doc.setFont('helvetica', last ? 'bold' : 'normal'); doc.setFontSize(7.5); doc.setTextColor(30, 41, 59);
-                        if (cols[ci].right) doc.text(lines, x + cols[ci].w - 2, y + 4.2, { align: 'right' }); else doc.text(lines, x + 2, y + 4.2);
+                        doc.setFont('helvetica', last ? 'bold' : 'normal'); doc.setFontSize(7.2); doc.setTextColor(30, 41, 59);
+                        if (cols[ci].right) doc.text(lines, x + cols[ci].w - 2, y + 4.1, { align: 'right' });
+                        else if (cols[ci].center) doc.text(lines, x + cols[ci].w / 2, y + 4.1, { align: 'center' });
+                        else doc.text(lines, x + 2, y + 4.1);
                         x += cols[ci].w;
                     });
                     doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.2); doc.line(M, y + rowH, M + CW, y + rowH);
@@ -712,8 +747,22 @@
 
                 sectionTitle('Detalle de traslados');
                 drawTable(
-                    [{ h: 'Fecha', w: 24 }, { h: 'Origen', w: 60 }, { h: 'Destino', w: 60 }, { h: 'Valor', w: CW - 144, right: true }],
-                    tech.rows.map(x => [dmyPdf(x.work_date), x.from_client_name || '-', x.to_client_name || '-', moneyPdf(x.amount)])
+                    [
+                        { h: 'Fecha',      w: 22 },
+                        { h: 'Origen',     w: 47 },
+                        { h: 'C. Costo',   w: 22, center: true },
+                        { h: 'Destino',    w: 47 },
+                        { h: 'C. Costo',   w: 22, center: true },
+                        { h: 'Valor',      w: CW - 160, right: true }
+                    ],
+                    tech.rows.map(x => [
+                        dmyPdf(x.work_date),
+                        x.from_client_name || '-',
+                        resolveCostCenterNumber(x.from_client_id, x.from_client_name),
+                        x.to_client_name || '-',
+                        resolveCostCenterNumber(x.to_client_id, x.to_client_name),
+                        moneyPdf(x.amount)
+                    ])
                 );
                 y += 6;
 
@@ -723,14 +772,24 @@
                     ['Valor total transportes', moneyPdf(total)]
                 ]);
 
-                /* Firma: únicamente el técnico */
-                ensure(34);
+                /* Firmas: Técnico y Director de Mantenimiento */
+                ensure(36);
                 y += 22;
-                const sigW = 80, sx = M + (CW - sigW) / 2;
+                const sigW = 74, sigGap = 22;
+                const sx1 = M + (CW - (sigW * 2 + sigGap)) / 2;
+                const sx2 = sx1 + sigW + sigGap;
                 doc.setDrawColor(100, 116, 139); doc.setLineWidth(0.3);
-                doc.line(sx, y, sx + sigW, y);
+                doc.line(sx1, y, sx1 + sigW, y);
+                doc.line(sx2, y, sx2 + sigW, y);
+
                 doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(15, 23, 42);
-                doc.text(doc.splitTextToSize(clean(tech.name), sigW).slice(0, 2), PW / 2, y + 5, { align: 'center' });
+                doc.text(doc.splitTextToSize(clean(tech.name), sigW - 2).slice(0, 2), sx1 + sigW / 2, y + 4.6, { align: 'center' });
+                doc.text('Director de Mantenimiento', sx2 + sigW / 2, y + 4.6, { align: 'center' });
+
+                doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(100, 116, 139);
+                doc.text('Firma del Técnico', sx1 + sigW / 2, y + 9.2, { align: 'center' });
+                doc.text('Firma y Aprobación', sx2 + sigW / 2, y + 9.2, { align: 'center' });
+
                 pageRanges.push([techFirstPage, doc.getNumberOfPages()]);
             });
 

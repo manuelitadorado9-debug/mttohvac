@@ -912,4 +912,83 @@ grant execute on function ops_ot_preview(text, text, date, date, boolean),
   ops_ot_cut_pay(text, text, uuid, text),
   ops_ot_cut_list(text, text) to anon, authenticated;
 
+
+-- =====================================================================
+-- 6) TRANSPORTES: incluir from_client_id y to_client_id en ops_tr_cut_detail
+--    para cruce directo de Centro de Costo por ID de cliente en el PDF
+-- =====================================================================
+create or replace function ops_tr_cut_detail(p_admin_id text, p_hash text, p_cut_id uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_cut  operational_cuts%rowtype;
+  v_hd   jsonb;
+  v_rows jsonb;
+  v_tech jsonb;
+  v_legs jsonb;
+  v_tot  numeric;
+begin
+  perform ops_assert_admin(p_admin_id, p_hash);
+
+  select * into v_cut from operational_cuts where id = p_cut_id and kind = 'transport';
+  if not found then
+    raise exception 'Corte no encontrado o no es de tipo transporte';
+  end if;
+
+  select coalesce(value, '{}'::jsonb) into v_hd from ops_settings where key = 'letterhead';
+  if v_hd is null then v_hd := '{}'::jsonb; end if;
+
+  perform ops_tr_cut_assign(p_cut_id);
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'employee_id', l.employee_id,
+           'consecutive', l.consecutive
+         ) order by l.consecutive), '[]'::jsonb) into v_legs
+    from hvac_transport_legalizations l where l.cut_id = p_cut_id;
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'id',               t.id,
+      'work_date',        t.work_date,
+      'employee_id',      t.employee_id,
+      'employee_name',    t.employee_name,
+      'employee_role',    t.employee_role,
+      'from_client_id',   t.from_client_id,
+      'from_client_name', t.from_client_name,
+      'to_client_id',     t.to_client_id,
+      'to_client_name',   t.to_client_name,
+      'amount',           t.amount,
+      'status',           t.status,
+      'source',           t.source,
+      'reason',           t.reason
+    ) order by t.employee_name, t.work_date, t.transfer_time
+  ), '[]'::jsonb) into v_rows
+  from hvac_transfers t where t.cut_id = p_cut_id;
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object('employee_name', g.employee_name, 'n', g.n, 'total', g.total)
+    order by g.employee_name
+  ), '[]'::jsonb) into v_tech
+  from (
+    select employee_name, count(*) as n, coalesce(sum(amount), 0) as total
+      from hvac_transfers where cut_id = p_cut_id group by employee_name
+  ) g;
+
+  select coalesce(sum(amount), 0) into v_tot from hvac_transfers where cut_id = p_cut_id;
+
+  return jsonb_build_object(
+    'cut', jsonb_build_object(
+             'id', v_cut.id, 'period_start', v_cut.period_start, 'period_end', v_cut.period_end,
+             'status', v_cut.status, 'note', v_cut.note,
+             'closed_at', v_cut.closed_at, 'closed_by', v_cut.closed_by,
+             'paid_at', v_cut.paid_at, 'paid_by', v_cut.paid_by, 'paid_note', v_cut.paid_note),
+    'letterhead',    v_hd,
+    'legalizations', v_legs,
+    'rows',          v_rows,
+    'by_tech',       v_tech,
+    'grand_total',   v_tot
+  );
+end $$;
+
+grant execute on function ops_tr_cut_detail(text, text, uuid) to anon, authenticated;
+
 notify pgrst, 'reload schema';

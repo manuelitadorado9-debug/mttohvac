@@ -714,9 +714,66 @@ async function authPedirNuevaClave() {
             estadoCtl.retry[key] = setTimeout(() => cloudScheduleStatePush(key, true), ms || 20000);
         }
 
+        // Fusión inteligente de ítems CORRECTIVO de la agenda: une revisiones (PRE + REV) de ambos dispositivos
+        // sin perder nunca revisiones nuevas ni sobrescribir estados ya gestionados (Resuelto > Programado > Pendiente).
+        function estadoFusionarCorrectivo(loc, rem) {
+            if (!loc || !rem || loc.type !== 'CORRECTIVO' || rem.type !== 'CORRECTIVO') return null;
+            const rank = { 'Resuelto': 3, 'Programado': 2, 'Pendiente': 1 };
+            const revKeyOf = (entry, clientName) => {
+                if (typeof corrBuildRevKey === 'function') return corrBuildRevKey(entry, clientName);
+                const code = String((entry && (entry.code || entry.eqKey)) || 'EQ').trim().toUpperCase();
+                const ord = String((entry && entry.orderId) || '').trim().toUpperCase();
+                const dt = (entry && entry.reportedAt) ? String(entry.reportedAt).split('T')[0] : '';
+                return code + '::' + (ord || dt || 'MANUAL');
+            };
+            const map = new Map();
+            const addList = (list, clientName) => {
+                (Array.isArray(list) ? list : []).forEach(raw => {
+                    if (!raw || typeof raw !== 'object') return;
+                    const rk = revKeyOf(raw, clientName);
+                    const cur = { ...raw, revKey: rk };
+                    if (!map.has(rk)) {
+                        map.set(rk, cur);
+                    } else {
+                        const prev = map.get(rk);
+                        const mergedState = (rank[prev.state] || 1) >= (rank[cur.state] || 1) ? prev.state : cur.state;
+                        map.set(rk, {
+                            ...prev,
+                            ...cur,
+                            desc: (cur.desc && cur.desc !== 'Sin descripción') ? cur.desc : (prev.desc || cur.desc),
+                            reportedAt: cur.reportedAt || prev.reportedAt || '',
+                            routineType: cur.routineType || prev.routineType || '',
+                            name: cur.name || prev.name || '',
+                            serial: cur.serial || prev.serial || '',
+                            state: mergedState,
+                            scheduledOrderId: cur.scheduledOrderId || prev.scheduledOrderId,
+                            scheduledDate: cur.scheduledDate || prev.scheduledDate
+                        });
+                    }
+                });
+            };
+            const clientName = rem.client || loc.client || '';
+            addList(rem.correctiveEquipments, clientName);
+            addList(loc.correctiveEquipments, clientName);
+            const mergedEqs = Array.from(map.values());
+            const merged = {
+                ...rem,
+                ...loc,
+                client: clientName,
+                date: String(rem.date || '') >= String(loc.date || '') ? (rem.date || loc.date) : (loc.date || rem.date),
+                status: (rem.status === 'Cerrado' && loc.status === 'Cerrado') ? 'Cerrado'
+                    : (rem.status !== 'Cerrado' ? rem.status : loc.status),
+                correctiveEquipments: mergedEqs
+            };
+            if (typeof corrFormatSummaryDescription === 'function') {
+                merged.description = corrFormatSummaryDescription(merged);
+            }
+            return merged;
+        }
+
         // ---------- conflicto: otra persona cambió la misma fila ----------
         async function estadoResolverConflicto(key, tabla, id, item, h, snap) {
-            const rows = await supabaseFetch(`${tabla}?id=eq.${encodeURIComponent(id)}&select=id,payload,version`, 'GET', null, null, { quiet: true });
+            const rows = await supabaseFetch(`${tabla}?id=eq.${encodeURIComponent(id)}&select=id,payload,version`, 'GET', null, null, { quiet: true, noStore: true });
             if (!Array.isArray(rows)) return 'error';
             if (!rows.length) {                               // otra persona la borró: se vuelve a crear con tu versión
                 delete snap[id];
@@ -726,6 +783,14 @@ async function authPedirNuevaClave() {
             const remoto = rows[0];
             const hr = estadoHashObj(remoto.payload);
             if (hr === h) { snap[id] = { v: remoto.version, h }; return 'igual'; }   // misma información: no hay conflicto real
+            if (key === 'HVAC_AGENDA_BACKUP' && item && remoto.payload && item.type === 'CORRECTIVO' && remoto.payload.type === 'CORRECTIVO') {
+                const merged = estadoFusionarCorrectivo(item, remoto.payload);
+                const hm = estadoHashObj(merged);
+                estadoReemplazarLocal(key, { id: remoto.id, version: remoto.version, payload: merged });
+                snap[id] = { v: remoto.version, h: hr };
+                if (hm !== hr) estadoCtl.again[key] = true;   // reenvía la unión consolidada sobre la versión remota vigente
+                return 'remoto';
+            }
             estadoGuardarConflicto(tabla, id, item);          // tu versión queda en HVAC_SYNC_CONFLICTS
             estadoReemplazarLocal(key, remoto);
             snap[id] = { v: remoto.version, h: hr };
@@ -818,24 +883,24 @@ async function authPedirNuevaClave() {
         // Descarga INCREMENTAL: primero un índice diminuto (id + version) y luego el payload SOLO de las filas
         // nuevas o cuya versión cambió respecto a la última sincronización. Antes se bajaban todas las filas
         // completas cada vez que se cambiaba de sección (≈ cada 20 s). Si algo no cuadra, cae a la descarga completa.
-        async function estadoDescargar(tabla, key) {
+        async function estadoDescargar(tabla, key, forceFull) {
             const completa = async () => {
                 const todas = [];
                 for (let offset = 0; ; offset += ESTADO_PAGINA) {
                     const rows = await supabaseFetch(
                         `${tabla}?select=id,payload,version&order=created_at.asc,id.asc&limit=${ESTADO_PAGINA}&offset=${offset}`,
-                        'GET', null, null, { quiet: true });
+                        'GET', null, null, { quiet: true, noStore: true });
                     if (!Array.isArray(rows)) return null;
                     todas.push(...rows);
                     if (rows.length < ESTADO_PAGINA) return todas;
                 }
             };
-            if (!key) return completa();
+            if (!key || forceFull) return completa();
             const indice = [];
             for (let offset = 0; ; offset += 1000) {
                 const rows = await supabaseFetch(
                     `${tabla}?select=id,version&order=created_at.asc,id.asc&limit=1000&offset=${offset}`,
-                    'GET', null, null, { quiet: true });
+                    'GET', null, null, { quiet: true, noStore: true });
                 if (!Array.isArray(rows)) return null;
                 indice.push(...rows);
                 if (rows.length < 1000) break;
@@ -843,13 +908,16 @@ async function authPedirNuevaClave() {
             const snap = estadoLeerSnap(key), local = estadoLeerLocal(key);
             const localPorId = new Map();
             local.forEach(it => { if (it && it.id !== undefined && it.id !== null) localPorId.set(String(it.id), it); });
-            const faltan = indice.map(r => String(r.id)).filter((id, i) => { const s = snap[id]; return !(s && String(s.v) === String(indice[i].version)); });
+            const faltan = indice.map(r => String(r.id)).filter((id, i) => {
+                const s = snap[id];
+                return !localPorId.has(id) || !(s && String(s.v) === String(indice[i].version));
+            });
             const bajados = new Map();
             for (let i = 0; i < faltan.length; i += 25) {
                 const lote = faltan.slice(i, i + 25);
                 const rows = await supabaseFetch(
                     `${tabla}?select=id,payload,version&id=in.(${lote.map(encodeURIComponent).join(',')})`,
-                    'GET', null, null, { quiet: true });
+                    'GET', null, null, { quiet: true, noStore: true });
                 if (!Array.isArray(rows)) return completa();
                 rows.forEach(r => bajados.set(String(r.id), r));
             }
@@ -862,26 +930,48 @@ async function authPedirNuevaClave() {
             });
         }
 
-        function estadoMezclar(key, rows) {
+        function estadoMezclar(key, rows, forceFull) {
             const snap = estadoLeerSnap(key);
             const local = estadoLeerLocal(key);
             const localPorId = new Map();
             local.forEach(it => { if (it && it.id !== undefined && it.id !== null) localPorId.set(String(it.id), it); });
             const remotosIds = new Set();
             const salida = [], nuevoSnap = {};
+            let needRepush = false;
 
             for (const row of rows) {
+                if (!row || row.payload == null) continue;
                 const id = String(row.id);
                 remotosIds.add(id);
                 const remoto = row.payload, hRemoto = estadoHashObj(remoto);
                 const loc = localPorId.get(id), s = snap[id];
                 if (!loc) {
-                    if (s) { nuevoSnap[id] = s; continue; }                    // borrado local pendiente de enviar: no se resucita
+                    if (s && !forceFull) { nuevoSnap[id] = s; continue; }      // borrado local pendiente (en sync forzado se rehidrata desde nube)
                     salida.push(remoto); nuevoSnap[id] = { v: row.version, h: hRemoto }; continue;
                 }
                 const hLocal = estadoHashObj(loc);
-                if (s && s.h !== hLocal) { salida.push(loc); nuevoSnap[id] = s; continue; }   // cambios locales sin enviar: se conservan
-                if (!s && hLocal !== hRemoto) { salida.push(loc); continue; }                 // sin base conocida: lo resuelve el envío
+                if (s && s.h !== hLocal) {
+                    if (key === 'HVAC_AGENDA_BACKUP' && loc.type === 'CORRECTIVO' && remoto.type === 'CORRECTIVO') {
+                        const merged = estadoFusionarCorrectivo(loc, remoto);
+                        salida.push(merged);
+                        nuevoSnap[id] = { v: row.version, h: hRemoto };
+                        if (estadoHashObj(merged) !== hRemoto) needRepush = true;
+                        continue;
+                    }
+                    salida.push(loc); nuevoSnap[id] = s; continue;             // cambios locales sin enviar: se conservan
+                }
+                if (!s && hLocal !== hRemoto) {
+                    if (key === 'HVAC_AGENDA_BACKUP' && loc.type === 'CORRECTIVO' && remoto.type === 'CORRECTIVO') {
+                        const merged = estadoFusionarCorrectivo(loc, remoto);
+                        salida.push(merged);
+                        nuevoSnap[id] = { v: row.version, h: hRemoto };
+                        if (estadoHashObj(merged) !== hRemoto) needRepush = true;
+                        continue;
+                    }
+                    salida.push(forceFull ? remoto : loc);
+                    if (forceFull) nuevoSnap[id] = { v: row.version, h: hRemoto };
+                    continue;
+                }
                 salida.push(remoto); nuevoSnap[id] = { v: row.version, h: hRemoto };
             }
             for (const loc of local) {                                        // filas que solo existen en este equipo
@@ -895,11 +985,13 @@ async function authPedirNuevaClave() {
             const cambio = estadoStable(salida) !== estadoStable(local);
             if (cambio) estadoEscribirLocal(key, salida);
             estadoGuardarSnap(key, nuevoSnap);
+            if (needRepush) cloudScheduleStatePush(key, true);
             return cambio;
         }
 
         async function estadoPullKeys(keys, usarTtl) {
             if (estadoCtl.disabled || (typeof navigator !== 'undefined' && navigator.onLine === false)) return false;
+            const forceFull = !usarTtl;
             let cambio = false;
             for (const key of keys) {
                 const tabla = ESTADO_TABLAS[key];
@@ -907,11 +999,11 @@ async function authPedirNuevaClave() {
                 if (usarTtl && Date.now() - (estadoCtl.ultimo[key] || 0) < ESTADO_TTL_MS) continue;
                 await estadoPush(key);                                        // 1) primero se envía lo local
                 if (estadoCtl.disabled) continue;
-                const rows = await estadoDescargar(tabla, key);               // 2) luego se descarga (solo lo que cambió)
+                const rows = await estadoDescargar(tabla, key, forceFull);    // 2) luego se descarga (completa en Sincronizar)
                 if (!rows) { estadoSinTabla(); continue; }
                 if (estadoCtl.running[key]) await estadoCtl.running[key];
                 estadoCtl.ultimo[key] = Date.now();
-                if (estadoMezclar(key, rows)) cambio = true;                  // 3) y se mezcla
+                if (estadoMezclar(key, rows, forceFull)) cambio = true;       // 3) y se mezcla (fusionando PRE + REV)
             }
             return cambio;
         }
@@ -3958,7 +4050,7 @@ async function authPedirNuevaClave() {
         }
 
         // Migra ítems individuales de campo (AG-CORR-...), unifica contenedores abiertos del mismo cliente y sanea descripciones de los Cerrados
-        function migrateLegacyCorrectiveItems() {
+        function migrateLegacyCorrectiveItems(allowPersist = true) {
             let dirty = false;
 
             const legacy = agendaItems.filter(x => !x.type && String(x.id || '').startsWith('AG-CORR-') && x.status !== 'Cerrado');
@@ -4058,7 +4150,7 @@ async function authPedirNuevaClave() {
                 }
             });
 
-            if (dirty) corrPersist();
+            if (dirty && allowPersist) corrPersist();
         }
 
         // ----- Filtros y panel desplegable de Cerrados en Agenda de Gestión -----
@@ -4231,7 +4323,10 @@ async function authPedirNuevaClave() {
         function renderAgendaModule() {
             const tbody = document.getElementById('agenda-table-body');
             if (!tbody) return;
-            migrateLegacyCorrectiveItems();
+            // Si aún no se ha descargado hvac_agenda en esta sesión estando en línea, normaliza en memoria
+            // sin marcar la copia local como editada antes de recibir los datos actualizados de Supabase.
+            const agendaSynced = !navigator.onLine || !!(estadoCtl && estadoCtl.ultimo && estadoCtl.ultimo.HVAC_AGENDA_BACKUP);
+            migrateLegacyCorrectiveItems(agendaSynced);
             populateAgendaClientDropdown();
 
             const closedTbody = document.getElementById('agenda-closed-table-body');
