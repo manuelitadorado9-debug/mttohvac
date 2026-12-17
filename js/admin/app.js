@@ -4531,16 +4531,30 @@ async function authPedirNuevaClave() {
                 </div>`;
             };
 
-            // Separar activos (Pendiente primero, luego Programado) de Resueltos (plegados al final)
+            // Agrupación inteligente por equipo:
+            // - Si el equipo tiene al menos una revisión activa (Pendiente o Programado), se muestra completo arriba
+            //   (incluyendo sus revisiones ya resueltas para tener todo el contexto del equipo).
+            // - Solo si TODAS las revisiones del equipo ya están Resueltas, se oculta en el desplegable "Resueltos".
+            const stateOrder = { 'Pendiente': 0, 'Programado': 1, 'Resuelto': 2 };
             const activeGroups = [];
             const resolvedGroups = [];
             groups.forEach(group => {
-                const activeRevs = group.revisions
-                    .filter(p => p.state !== 'Resuelto')
-                    .sort((a, b) => (a.state === 'Pendiente' ? 0 : 1) - (b.state === 'Pendiente' ? 0 : 1));
-                const resolvedRevs = group.revisions.filter(p => p.state === 'Resuelto');
-                if (activeRevs.length) activeGroups.push({ group, revs: activeRevs, hasPending: activeRevs.some(p => p.state === 'Pendiente') });
-                if (resolvedRevs.length) resolvedGroups.push({ group, revs: resolvedRevs });
+                const hasActive = group.revisions.some(p => p.state !== 'Resuelto');
+                if (hasActive) {
+                    const sortedRevs = group.revisions.slice().sort((a, b) => {
+                        const oa = stateOrder[a.state] ?? 1;
+                        const ob = stateOrder[b.state] ?? 1;
+                        if (oa !== ob) return oa - ob;
+                        return String(b.reportedAt || '').localeCompare(String(a.reportedAt || ''));
+                    });
+                    activeGroups.push({
+                        group,
+                        revs: sortedRevs,
+                        hasPending: sortedRevs.some(p => p.state === 'Pendiente')
+                    });
+                } else if (group.revisions.length) {
+                    resolvedGroups.push({ group, revs: group.revisions });
+                }
             });
             activeGroups.sort((a, b) => (b.hasPending ? 1 : 0) - (a.hasPending ? 1 : 0));
 
@@ -4557,8 +4571,8 @@ async function authPedirNuevaClave() {
                     <summary class="cursor-pointer select-none px-4 py-3 flex items-center justify-between gap-2 text-xs font-bold text-slate-700 hover:bg-slate-100/80 transition">
                         <span class="inline-flex items-center gap-2">
                             <i class="fa-solid fa-circle-check text-emerald-600"></i>
-                            <span>Resueltos</span>
-                            <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">${totalResRevs} revisión(es) · ${resolvedGroups.length} equipo(s)</span>
+                            <span>Equipos resueltos</span>
+                            <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">${resolvedGroups.length} equipo(s) · ${totalResRevs} revisión(es)</span>
                         </span>
                         <span class="text-[11px] font-semibold text-teal-700">Ver / ocultar</span>
                     </summary>
