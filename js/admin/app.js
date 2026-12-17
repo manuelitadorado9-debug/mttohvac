@@ -2550,7 +2550,7 @@ async function authPedirNuevaClave() {
                 if (!old) { merged.set(key, summary); return; }
                 if (pendingSave.has(cloudCleanId(key))) { merged.set(key, old); return; }   // cambio local aún sin confirmar en la nube: no se pisa con la copia vieja del servidor
                 const hadDetails = old._hvacSummaryOnly !== true;
-                const next = Object.assign({}, hadDetails ? old : {}, summary);
+                const next = Object.assign({}, hadDetails ? old : {}, summary); if (!next.aiSummary && old.aiSummary) next.aiSummary = old.aiSummary;
                 if (hadDetails) {
                     next.invoice = summary.invoice ? Object.assign({}, old.invoice || {}, summary.invoice) : null;
                     next.toolPickup = summary.toolPickup ? Object.assign({}, old.toolPickup || {}, summary.toolPickup) : null;
@@ -2630,6 +2630,7 @@ async function authPedirNuevaClave() {
                     full.aiRecommendationsPendingCloud = true;
                     delete full.aiRecommendationsSavedAt;
                 }
+                if (!full.aiSummary && current.aiSummary) full.aiSummary = current.aiSummary;
                 full.invoice = Object.assign({}, payload.invoice || {}, current.invoice || {});
                 full.toolPickup = Object.assign({}, payload.toolPickup || {}, current.toolPickup || {});
                 full.clientSignature = Object.assign({}, payload.clientSignature || {}, current.clientSignature || {});
@@ -11172,11 +11173,7 @@ async function authPedirNuevaClave() {
 
                 const isAiOpen = !!(window.hvacAiExpandedOrders && window.hvacAiExpandedOrders.has(String(o.id)));
                 const aiToggleBtn = isCorOrRev
-                    ? `<button type="button" onclick="window.toggleHistoryAiSummary && window.toggleHistoryAiSummary('${escJs(o.id)}')" class="ml-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold border transition ${isAiOpen ? 'bg-teal-600 text-white border-teal-600 shadow-sm' : 'bg-teal-50 text-teal-700 border-teal-200 hover:bg-teal-100'}" title="Desplegar resumen inteligente con IA">
-                        <i class="fa-solid fa-wand-magic-sparkles text-[9px]"></i>
-                        <span>IA</span>
-                        <i class="fa-solid fa-chevron-${isAiOpen ? 'up' : 'down'} text-[8px]"></i>
-                       </button>`
+                    ? `<button type="button" onclick="window.toggleHistoryAiSummary && window.toggleHistoryAiSummary('${escJs(o.id)}')" class="hist-ai-arrow-btn${isAiOpen ? ' is-open' : ''}" aria-expanded="${isAiOpen ? 'true' : 'false'}" title="${isAiOpen ? 'Ocultar resumen' : 'Ver resumen de la orden'}"><i class="fa-solid fa-chevron-${isAiOpen ? 'up' : 'down'}"></i></button>`
                     : '';
 
                 const aiRowHtml = (isCorOrRev && isAiOpen && typeof window.renderHistoryAiRowHtml === 'function')

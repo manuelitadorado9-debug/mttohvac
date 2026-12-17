@@ -71,7 +71,72 @@
 
     /* ---------------------------------------------------------------------
        B) Desplegable rápido con IA en Histórico (solo CORRECTIVO y REVISIÓN)
+          Regla estricta: se genera UNA SOLA VEZ con IA, se guarda en localStorage
+          y en Supabase (payload.aiSummary), y nunca vuelve a consultar a la IA al abrir.
        --------------------------------------------------------------------- */
+    const AI_SUMMARY_CACHE_KEY = 'HVAC_AI_ORDER_SUMMARIES_V1';
+
+    function readAiSummaryCacheMap() {
+        try {
+            const raw = localStorage.getItem(AI_SUMMARY_CACHE_KEY);
+            const parsed = raw ? JSON.parse(raw) : {};
+            return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+        } catch (_) {
+            return {};
+        }
+    }
+
+    function writeAiSummaryToLocalCache(orderId, summaryObj) {
+        if (!orderId || !summaryObj || !summaryObj.resumen) return;
+        try {
+            const map = readAiSummaryCacheMap();
+            map[String(orderId)] = summaryObj;
+            // Limitar tamaño máximo por seguridad (últimas 600 órdenes resumidas)
+            const keys = Object.keys(map);
+            if (keys.length > 600) {
+                keys.slice(0, keys.length - 600).forEach(k => { delete map[k]; });
+            }
+            localStorage.setItem(AI_SUMMARY_CACHE_KEY, JSON.stringify(map));
+        } catch (_) {}
+    }
+
+    function getSavedAiSummaryForOrder(order) {
+        if (!order) return null;
+        const oid = String(order.id || '');
+        if (order.aiSummary && typeof order.aiSummary === 'object' && order.aiSummary.resumen) {
+            writeAiSummaryToLocalCache(oid, order.aiSummary);
+            return order.aiSummary;
+        }
+        const map = readAiSummaryCacheMap();
+        const cached = map[oid];
+        if (cached && typeof cached === 'object' && cached.resumen) {
+            order.aiSummary = cached;
+            return cached;
+        }
+        return null;
+    }
+
+    async function persistAiSummaryToCloud(order, summaryObj) {
+        if (!order || !summaryObj || !summaryObj.resumen) return;
+        const oid = String(order.id || '');
+        order.aiSummary = summaryObj;
+        writeAiSummaryToLocalCache(oid, summaryObj);
+
+        const mem = (typeof workOrders !== 'undefined' ? workOrders : []).find(o => String(o.id) === oid);
+        if (mem) mem.aiSummary = summaryObj;
+
+        if (!navigator.onLine) return;
+        try {
+            if (typeof cloudSaveOrder === 'function') {
+                await cloudSaveOrder(mem || order, { dup: true });
+            } else if (!order._hvacSummaryOnly && typeof cloudUpsert === 'function') {
+                await cloudUpsert('hvac_orders', order.id, order);
+            }
+        } catch (err) {
+            console.warn('[IA] Resumen guardado localmente; se sincronizará luego con Supabase:', err);
+        }
+    }
+
     function getOrderEquipmentReadableList(order) {
         const ids = [...new Set((order && order.equipmentIds || []).map(String).filter(Boolean))];
         const names = [];
@@ -106,39 +171,23 @@
         return { text: [...new Set(allNotes)].join(' · '), byEq: notesByEq };
     }
 
-    function computeOrderSignatureHash(order) {
-        const ex = (order && order.executions) || {};
-        const keys = Object.keys(ex).sort();
-        const parts = [
-            String(order.status || ''),
-            String(order.updatedAt || ''),
-            String(order.correctiveBrief || ''),
-            (order.equipmentIds || []).join(',')
-        ];
-        keys.forEach(k => {
-            const e = ex[k] || {};
-            parts.push(k + ':' + String(e.observations || e.notes || '').slice(0, 120) + ':' + String(e.conclusion || '').slice(0, 80) + ':' + String(!!e.completed));
-        });
-        return parts.join('|');
-    }
-
     window.renderHistoryAiRowHtml = function (order) {
         const oid = String(order.id || '');
         const isLoading = loadingOrders.has(oid);
         const err = errorOrders.get(oid);
         const eqNames = getOrderEquipmentReadableList(order);
-        const sum = order.aiSummary && typeof order.aiSummary === 'object' ? order.aiSummary : null;
+        const sum = getSavedAiSummaryForOrder(order);
 
         let inner = '';
         if (isLoading) {
             inner = `<div class="flex items-center gap-2.5 text-xs font-semibold text-teal-700 py-1">
                 <i class="fa-solid fa-spinner fa-spin"></i>
-                <span>Analizando rutina con IA y resumiendo hallazgos…</span>
+                <span>Generando resumen por única vez y guardándolo en la orden…</span>
             </div>`;
         } else if (err) {
             inner = `<div class="flex items-center justify-between gap-3 flex-wrap text-xs">
                 <span class="text-rose-700 font-semibold"><i class="fa-solid fa-circle-exclamation mr-1"></i>${escHtml(err)}</span>
-                <button type="button" onclick="window.refreshHistoryAiSummary('${oid.replace(/'/g, "\'")}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-bold text-slate-700 hover:bg-slate-50">Reintentar</button>
+                <button type="button" onclick="window.refreshHistoryAiSummary('${oid.replace(/'/g, "\\'")}')" class="hist-ai-mini-btn">Reintentar</button>
             </div>`;
         } else if (sum && sum.resumen) {
             const chips = eqNames.length
@@ -158,12 +207,12 @@
                 <div class="flex items-center justify-between gap-2 flex-wrap mb-1.5">
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wide text-teal-800">
-                            <i class="fa-solid fa-wand-magic-sparkles text-teal-600"></i> Resumen IA de la intervención
+                            <i class="fa-solid fa-wand-magic-sparkles text-teal-600"></i> Resumen de la intervención
                         </span>
                         ${opBadge}
                     </div>
-                    <button type="button" onclick="window.refreshHistoryAiSummary('${oid.replace(/'/g, "\'")}')" class="text-[11px] font-bold text-teal-700 hover:text-teal-900 inline-flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-white/70 transition" title="Volver a generar resumen con IA">
-                        <i class="fa-solid fa-arrows-rotate text-[10px]"></i> Actualizar
+                    <button type="button" onclick="window.refreshHistoryAiSummary('${oid.replace(/'/g, "\\'")}')" class="hist-ai-mini-btn" title="Regenerar manualmente si cambiaron las notas">
+                        <i class="fa-solid fa-arrows-rotate text-[10px]"></i> Regenerar
                     </button>
                 </div>
                 ${chips}
@@ -171,7 +220,7 @@
                 ${bullets}
             </div>`;
         } else {
-            inner = `<div class="text-xs text-slate-500">Preparando resumen…</div>`;
+            inner = `<div class="text-xs text-slate-500">Cargando resumen guardado…</div>`;
         }
 
         return `<tr class="hist-ai-detail-row" data-pagination-placeholder="1"><td colspan="7"><div class="hist-ai-panel">${inner}</div></td></tr>`;
@@ -187,15 +236,16 @@
         }
         expandedOrders.add(oid);
         errorOrders.delete(oid);
-        if (typeof renderHistoryModule === 'function') renderHistoryModule();
 
         const current = (typeof workOrders !== 'undefined' ? workOrders : []).find(o => String(o.id) === oid);
-        if (!current) return;
+        const alreadySaved = getSavedAiSummaryForOrder(current);
+        if (typeof renderHistoryModule === 'function') renderHistoryModule();
 
-        // Si ya tiene resumen IA guardado y no está obsoleto, mostrar al instante sin gastar petición
-        if (current.aiSummary && current.aiSummary.resumen && !current._hvacDetailStale) {
+        // Si ya fue generado antes (en memoria, localStorage o traído en el resumen de Supabase), NO consulta a la IA
+        if (alreadySaved && alreadySaved.resumen) {
             return;
         }
+        if (!current) return;
         await generateOrderAiSummary(oid, false);
     };
 
@@ -213,10 +263,22 @@
             let order = (typeof workOrders !== 'undefined' ? workOrders : []).find(o => String(o.id) === oid);
             if (!order) throw new Error('No se encontró la orden.');
 
+            // Antes de llamar a la IA, verificar si al hidratar la orden completa desde Supabase ya traía aiSummary guardado por otro dispositivo
+            if (!forceRegen) {
+                const preSaved = getSavedAiSummaryForOrder(order);
+                if (preSaved && preSaved.resumen) return;
+            }
+
             if (navigator.onLine && (order._hvacSummaryOnly || order._hvacDetailStale) && typeof hvacEnsureFullOrder === 'function') {
                 const full = await hvacEnsureFullOrder(oid);
                 if (full) order = full;
             }
+
+            if (!forceRegen) {
+                const cloudSaved = getSavedAiSummaryForOrder(order);
+                if (cloudSaved && cloudSaved.resumen) return;
+            }
+
             if (navigator.onLine && typeof ensureOrderEquipments === 'function') {
                 try { await ensureOrderEquipments(order); } catch (_) {}
             }
@@ -224,11 +286,6 @@
                 try {
                     if (await loadCloudStateKeys(['HVAC_AGENDA_BACKUP'], false) && typeof restoreLocalAppData === 'function') restoreLocalAppData();
                 } catch (_) {}
-            }
-
-            const sig = computeOrderSignatureHash(order);
-            if (!forceRegen && order.aiSummary && order.aiSummary.resumen && order.aiSummary.sig === sig) {
-                return;
             }
 
             const rType = typeof billingRoutineType === 'function' ? billingRoutineType(order) : 'CORRECTIVO';
@@ -256,7 +313,6 @@
                 };
             });
 
-            // Si la orden aún no tiene notas del técnico ni novedad en agenda, armar resumen local instantáneo sin gastar cuota IA
             const hasRichText = Boolean(agendaInfo.text) || equiposPayload.some(e => e.desarrollo || e.conclusion || e.pendiente_correctivo || e.novedad_origen);
             let summaryObj = null;
 
@@ -269,7 +325,6 @@
                     resumen: `Rutina de ${rType.toLowerCase()} asignada para intervenir ${listNames}. Aún no registra observaciones detalladas del técnico en campo.`,
                     puntos: equiposPayload.slice(0, 4).map(e => `${e.nombre}: ${e.finalizado ? 'intervención finalizada' : 'pendiente por ejecutar'}`),
                     estado_operativo: stLabel,
-                    sig,
                     updatedAt: new Date().toISOString()
                 };
             } else {
@@ -294,16 +349,11 @@
                     resumen: data.resumen || '',
                     puntos: Array.isArray(data.puntos) ? data.puntos : [],
                     estado_operativo: data.estado_operativo || '',
-                    sig,
                     updatedAt: new Date().toISOString()
                 };
             }
 
-            order.aiSummary = summaryObj;
-            // Guardar en caché de la orden en Supabase solo si ya tenemos la orden completa hidratada
-            if (navigator.onLine && !order._hvacSummaryOnly && typeof cloudUpsert === 'function') {
-                try { cloudUpsert('hvac_orders', order.id, order); } catch (_) {}
-            }
+            await persistAiSummaryToCloud(order, summaryObj);
         } catch (e) {
             errorOrders.set(oid, e && e.message ? e.message : 'No se pudo generar el resumen con IA.');
         } finally {
