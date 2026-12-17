@@ -650,8 +650,39 @@
             const M = 15, CW = PW - 2 * M;
             const IMG_H = CW * 93 / 1241;
             const HEAD_Y = 6, FOOT_Y = PH - 6 - IMG_H;
-            const TOP = HEAD_Y + IMG_H + 8, BOTTOM = FOOT_Y - 8;
+            const TOP = HEAD_Y + IMG_H + 7, BOTTOM = FOOT_Y - 7;
+            const AVAIL_H = BOTTOM - TOP;
             const NAVY = [27, 54, 93];
+            const moneyPdf = n => '$ ' + _fmtN(Math.round(Number(n) || 0));
+
+            /* Perfiles de densidad (Carta, siempre legible):
+               0 = Normal (espacioso) · 1 = Compacto · 2 = Ajustado (evita páginas con solo firmas) */
+            const PROFILES = [
+                { titleH: 15.5, infoFs: 9, infoLh: 4.2, infoPad: 9,   gap: 5.5, secH: 6.4, thH: 6.0, tdFs: 7.2, tdLh: 3.5, tdPad: 3.4, sigGap: 20, sigH: 11 },
+                { titleH: 13.0, infoFs: 8.5, infoLh: 3.8, infoPad: 7.5, gap: 4.0, secH: 5.8, thH: 5.4, tdFs: 7.0, tdLh: 3.2, tdPad: 2.3, sigGap: 14, sigH: 10 },
+                { titleH: 11.5, infoFs: 8.2, infoLh: 3.5, infoPad: 6.5, gap: 3.0, secH: 5.4, thH: 5.0, tdFs: 6.8, tdLh: 3.0, tdPad: 1.7, sigGap: 11, sigH: 9.5 }
+            ];
+
+            const measureInfoH = (info, pf) => {
+                const colW = CW / 2;
+                let total = 0;
+                for (let i = 0; i < info.length; i += 2) {
+                    const cells = [info[i], info[i + 1]];
+                    doc.setFont('helvetica', 'bold'); doc.setFontSize(pf.infoFs);
+                    const lines = cells.map(c => doc.splitTextToSize(clean(c[1]), colW - 8));
+                    total += Math.max(...lines.map(l => l.length), 1) * pf.infoLh + pf.infoPad;
+                }
+                return total;
+            };
+
+            const measureRowsH = (cols, rowsData, pf) => rowsData.map(row => {
+                const wrapped = row.map((cell, ci) => {
+                    doc.setFont('helvetica', ci === cols.length - 1 ? 'bold' : 'normal'); doc.setFontSize(pf.tdFs);
+                    return doc.splitTextToSize(clean(cell), cols[ci].w - 3.5);
+                });
+                return Math.max(...wrapped.map(l => l.length), 1) * pf.tdLh + pf.tdPad;
+            });
+
             let y = TOP;
             let techFirstPage = 1;
             const pageRanges = [];
@@ -661,62 +692,22 @@
                 doc.addImage(letterhead.footer, 'JPEG', M, FOOT_Y, CW, IMG_H);
             };
             const newPage = () => { doc.addPage(); decorate(); y = TOP; };
-            const ensure = h => { if (y + h > BOTTOM) { newPage(); return true; } return false; };
-            const sectionTitle = text => {
-                ensure(16);
-                doc.setFillColor(...NAVY); doc.rect(M, y, CW, 6.4, 'F');
-                doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(255, 255, 255);
-                doc.text(text.toUpperCase(), M + 3, y + 4.4);
-                y += 6.4;
-            };
-            const drawTable = (cols, rowsData) => {
-                const header = () => {
-                    doc.setFillColor(226, 232, 240); doc.rect(M, y, CW, 6, 'F');
-                    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.2); doc.setTextColor(15, 23, 42);
-                    let x = M;
-                    cols.forEach(c => {
-                        if (c.right) doc.text(c.h, x + c.w - 2, y + 4, { align: 'right' });
-                        else if (c.center) doc.text(c.h, x + c.w / 2, y + 4, { align: 'center' });
-                        else doc.text(c.h, x + 2, y + 4);
-                        x += c.w;
-                    });
-                    y += 6;
-                };
-                header();
-                rowsData.forEach((row, i) => {
-                    const wrapped = row.map((cell, ci) => {
-                        doc.setFont('helvetica', ci === cols.length - 1 ? 'bold' : 'normal'); doc.setFontSize(7.2);
-                        return doc.splitTextToSize(clean(cell), cols[ci].w - 3.5);
-                    });
-                    const rowH = Math.max(...wrapped.map(l => l.length), 1) * 3.5 + 3.4;
-                    if (y + rowH > BOTTOM) { newPage(); header(); }
-                    if (i % 2 === 1) { doc.setFillColor(244, 247, 251); doc.rect(M, y, CW, rowH, 'F'); }
-                    let x = M;
-                    wrapped.forEach((lines, ci) => {
-                        const last = ci === cols.length - 1;
-                        doc.setFont('helvetica', last ? 'bold' : 'normal'); doc.setFontSize(7.2); doc.setTextColor(30, 41, 59);
-                        if (cols[ci].right) doc.text(lines, x + cols[ci].w - 2, y + 4.1, { align: 'right' });
-                        else if (cols[ci].center) doc.text(lines, x + cols[ci].w / 2, y + 4.1, { align: 'center' });
-                        else doc.text(lines, x + 2, y + 4.1);
-                        x += cols[ci].w;
-                    });
-                    doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.2); doc.line(M, y + rowH, M + CW, y + rowH);
-                    y += rowH;
-                });
-            };
-            const moneyPdf = n => '$ ' + _fmtN(Math.round(Number(n) || 0));
+
+            const detailCols = [
+                { h: 'Fecha',    w: 22 },
+                { h: 'Origen',   w: 47 },
+                { h: 'C. Costo', w: 22, center: true },
+                { h: 'Destino',  w: 47 },
+                { h: 'C. Costo', w: 22, center: true },
+                { h: 'Valor',    w: CW - 160, right: true }
+            ];
+            const sumCols = [{ h: 'Concepto', w: CW - 50 }, { h: 'Valor', w: 50, right: true }];
 
             techs.forEach((tech, ti) => {
                 if (ti === 0) decorate(); else newPage();
                 techFirstPage = doc.getNumberOfPages();
                 const total = tech.rows.reduce((s, x) => s + (Number(x.amount) || 0), 0);
                 const docNo = docNoDe(tech.consecutive);
-
-                doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(15, 23, 42);
-                doc.text('LEGALIZACIÓN DE TRANSPORTES', PW / 2, y + 5, { align: 'center' });
-                doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(100, 116, 139);
-                doc.text('Documento N.º ' + docNo, PW / 2, y + 10.5, { align: 'center' });
-                y += 16;
 
                 const info = [
                     ['Técnico', tech.name],
@@ -726,55 +717,140 @@
                     ['Traslados', String(tech.rows.length)],
                     ['Total a legalizar', moneyPdf(total)]
                 ];
+                const detailRows = tech.rows.map(x => [
+                    dmyPdf(x.work_date),
+                    x.from_client_name || '-',
+                    resolveCostCenterNumber(x.from_client_id, x.from_client_name),
+                    x.to_client_name || '-',
+                    resolveCostCenterNumber(x.to_client_id, x.to_client_name),
+                    moneyPdf(x.amount)
+                ]);
+                const summaryRows = [
+                    ['Cantidad de traslados', String(tech.rows.length)],
+                    ['Valor total transportes', moneyPdf(total)]
+                ];
+
+                /* Selección inteligente de densidad:
+                   1) Intenta encajar todo en 1 sola página (Normal -> Compacto -> Ajustado).
+                   2) Si realmente requiere 2+ páginas, usa Normal para aprovechar bien la siguiente página. */
+                let pf = PROFILES[0];
+                let fitsOnePage = false;
+                for (let pi = 0; pi < PROFILES.length; pi++) {
+                    const cand = PROFILES[pi];
+                    const hInfo = measureInfoH(info, cand);
+                    const hDet  = measureRowsH(detailCols, detailRows, cand).reduce((a, b) => a + b, 0);
+                    const hSum  = measureRowsH(sumCols, summaryRows, cand).reduce((a, b) => a + b, 0);
+                    const totalH = cand.titleH + hInfo + cand.gap
+                        + cand.secH + cand.thH + hDet + cand.gap
+                        + cand.secH + cand.thH + hSum
+                        + cand.sigGap + cand.sigH;
+                    if (totalH <= AVAIL_H) {
+                        pf = cand;
+                        fitsOnePage = true;
+                        break;
+                    }
+                }
+                if (!fitsOnePage) pf = PROFILES[0];
+
+                const sectionTitle = text => {
+                    doc.setFillColor(...NAVY); doc.rect(M, y, CW, pf.secH, 'F');
+                    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.8); doc.setTextColor(255, 255, 255);
+                    doc.text(text.toUpperCase(), M + 3, y + pf.secH * 0.69);
+                    y += pf.secH;
+                };
+
+                const drawTableHeader = cols => {
+                    doc.setFillColor(226, 232, 240); doc.rect(M, y, CW, pf.thH, 'F');
+                    doc.setFont('helvetica', 'bold'); doc.setFontSize(pf.tdFs); doc.setTextColor(15, 23, 42);
+                    let x = M;
+                    cols.forEach(c => {
+                        if (c.right) doc.text(c.h, x + c.w - 2, y + pf.thH * 0.68, { align: 'right' });
+                        else if (c.center) doc.text(c.h, x + c.w / 2, y + pf.thH * 0.68, { align: 'center' });
+                        else doc.text(c.h, x + 2, y + pf.thH * 0.68);
+                        x += c.w;
+                    });
+                    y += pf.thH;
+                };
+
+                const drawTable = (cols, rowsData, forceBreakBeforeIdx) => {
+                    drawTableHeader(cols);
+                    rowsData.forEach((row, i) => {
+                        const wrapped = row.map((cell, ci) => {
+                            doc.setFont('helvetica', ci === cols.length - 1 ? 'bold' : 'normal'); doc.setFontSize(pf.tdFs);
+                            return doc.splitTextToSize(clean(cell), cols[ci].w - 3.5);
+                        });
+                        const rowH = Math.max(...wrapped.map(l => l.length), 1) * pf.tdLh + pf.tdPad;
+                        if ((forceBreakBeforeIdx != null && i === forceBreakBeforeIdx) || (y + rowH > BOTTOM)) {
+                            newPage();
+                            drawTableHeader(cols);
+                        }
+                        if (i % 2 === 1) { doc.setFillColor(244, 247, 251); doc.rect(M, y, CW, rowH, 'F'); }
+                        let x = M;
+                        const textY = y + pf.tdLh + pf.tdPad * 0.25;
+                        wrapped.forEach((lines, ci) => {
+                            const last = ci === cols.length - 1;
+                            doc.setFont('helvetica', last ? 'bold' : 'normal'); doc.setFontSize(pf.tdFs); doc.setTextColor(30, 41, 59);
+                            if (cols[ci].right) doc.text(lines, x + cols[ci].w - 2, textY, { align: 'right' });
+                            else if (cols[ci].center) doc.text(lines, x + cols[ci].w / 2, textY, { align: 'center' });
+                            else doc.text(lines, x + 2, textY);
+                            x += cols[ci].w;
+                        });
+                        doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.2); doc.line(M, y + rowH, M + CW, y + rowH);
+                        y += rowH;
+                    });
+                };
+
+                /* Título */
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(13.5); doc.setTextColor(15, 23, 42);
+                doc.text('LEGALIZACIÓN DE TRANSPORTES', PW / 2, y + 4.5, { align: 'center' });
+                doc.setFont('helvetica', 'normal'); doc.setFontSize(8.2); doc.setTextColor(100, 116, 139);
+                doc.text('Documento N.º ' + docNo, PW / 2, y + 9.5, { align: 'center' });
+                y += pf.titleH;
+
+                /* Ficha del técnico */
                 const colW = CW / 2;
                 for (let i = 0; i < info.length; i += 2) {
                     const cells = [info[i], info[i + 1]];
-                    doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+                    doc.setFont('helvetica', 'bold'); doc.setFontSize(pf.infoFs);
                     const lines = cells.map(c => doc.splitTextToSize(clean(c[1]), colW - 8));
-                    const h = Math.max(...lines.map(l => l.length)) * 4.2 + 9;
-                    ensure(h + 2);
+                    const h = Math.max(...lines.map(l => l.length), 1) * pf.infoLh + pf.infoPad;
                     cells.forEach((c, k) => {
                         const x = M + k * colW;
                         doc.setDrawColor(203, 213, 225); doc.setLineWidth(0.25); doc.rect(x, y, colW, h);
-                        doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(100, 116, 139);
-                        doc.text(c[0].toUpperCase(), x + 3, y + 4);
-                        doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(15, 23, 42);
-                        doc.text(lines[k], x + 3, y + 9);
+                        doc.setFont('helvetica', 'normal'); doc.setFontSize(6.3); doc.setTextColor(100, 116, 139);
+                        doc.text(c[0].toUpperCase(), x + 3, y + 3.6);
+                        doc.setFont('helvetica', 'bold'); doc.setFontSize(pf.infoFs); doc.setTextColor(15, 23, 42);
+                        doc.text(lines[k], x + 3, y + 3.6 + pf.infoLh + 0.5);
                     });
                     y += h;
                 }
-                y += 6;
+                y += pf.gap;
+
+                /* Regla anti-huérfanas (solo cuando requiere 2+ páginas):
+                   Si todas las filas caben en la pág 1 pero Resumen + Firmas no, pasa las últimas 3 filas a la pág 2
+                   para que la pág 2 quede equilibrada y nunca con solo firmas. */
+                const sumBlockH = pf.gap + pf.secH + pf.thH + measureRowsH(sumCols, summaryRows, pf).reduce((a, b) => a + b, 0) + pf.sigGap + pf.sigH;
+                let forceBreakIdx = null;
+                if (!fitsOnePage && detailRows.length > 4) {
+                    const rowHeights = measureRowsH(detailCols, detailRows, pf);
+                    const tableEndY = y + pf.secH + pf.thH + rowHeights.reduce((a, b) => a + b, 0);
+                    if (tableEndY <= BOTTOM && (tableEndY + sumBlockH > BOTTOM)) {
+                        forceBreakIdx = Math.max(1, detailRows.length - 3);
+                    }
+                }
 
                 sectionTitle('Detalle de traslados');
-                drawTable(
-                    [
-                        { h: 'Fecha',      w: 22 },
-                        { h: 'Origen',     w: 47 },
-                        { h: 'C. Costo',   w: 22, center: true },
-                        { h: 'Destino',    w: 47 },
-                        { h: 'C. Costo',   w: 22, center: true },
-                        { h: 'Valor',      w: CW - 160, right: true }
-                    ],
-                    tech.rows.map(x => [
-                        dmyPdf(x.work_date),
-                        x.from_client_name || '-',
-                        resolveCostCenterNumber(x.from_client_id, x.from_client_name),
-                        x.to_client_name || '-',
-                        resolveCostCenterNumber(x.to_client_id, x.to_client_name),
-                        moneyPdf(x.amount)
-                    ])
-                );
-                y += 6;
+                drawTable(detailCols, detailRows, forceBreakIdx);
+
+                /* Resumen + Firmas siempre juntos (nunca firmas solas en página aparte) */
+                if (!fitsOnePage && (y + sumBlockH > BOTTOM)) newPage();
+                else y += pf.gap;
 
                 sectionTitle('Resumen');
-                drawTable([{ h: 'Concepto', w: CW - 50 }, { h: 'Valor', w: 50, right: true }], [
-                    ['Cantidad de traslados', String(tech.rows.length)],
-                    ['Valor total transportes', moneyPdf(total)]
-                ]);
+                drawTable(sumCols, summaryRows, null);
 
                 /* Firmas: Técnico y Director de Mantenimiento */
-                ensure(36);
-                y += 22;
+                y += pf.sigGap;
                 const sigW = 74, sigGap = 22;
                 const sx1 = M + (CW - (sigW * 2 + sigGap)) / 2;
                 const sx2 = sx1 + sigW + sigGap;
@@ -782,13 +858,13 @@
                 doc.line(sx1, y, sx1 + sigW, y);
                 doc.line(sx2, y, sx2 + sigW, y);
 
-                doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(15, 23, 42);
-                doc.text(doc.splitTextToSize(clean(tech.name), sigW - 2).slice(0, 2), sx1 + sigW / 2, y + 4.6, { align: 'center' });
-                doc.text('Director de Mantenimiento', sx2 + sigW / 2, y + 4.6, { align: 'center' });
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(8.3); doc.setTextColor(15, 23, 42);
+                doc.text(doc.splitTextToSize(clean(tech.name), sigW - 2).slice(0, 2), sx1 + sigW / 2, y + 4.4, { align: 'center' });
+                doc.text('Director de Mantenimiento', sx2 + sigW / 2, y + 4.4, { align: 'center' });
 
-                doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(100, 116, 139);
-                doc.text('Firma del Técnico', sx1 + sigW / 2, y + 9.2, { align: 'center' });
-                doc.text('Firma y Aprobación', sx2 + sigW / 2, y + 9.2, { align: 'center' });
+                doc.setFont('helvetica', 'normal'); doc.setFontSize(6.8); doc.setTextColor(100, 116, 139);
+                doc.text('Firma del Técnico', sx1 + sigW / 2, y + 8.8, { align: 'center' });
+                doc.text('Firma y Aprobación', sx2 + sigW / 2, y + 8.8, { align: 'center' });
 
                 pageRanges.push([techFirstPage, doc.getNumberOfPages()]);
             });

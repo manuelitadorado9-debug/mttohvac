@@ -916,8 +916,39 @@
             const M = 15, CW = PW - 2 * M;
             const IMG_H = CW * 93 / 1241;
             const HEAD_Y = 6, FOOT_Y = PH - 6 - IMG_H;
-            const TOP = HEAD_Y + IMG_H + 8, BOTTOM = FOOT_Y - 8;
+            const TOP = HEAD_Y + IMG_H + 7, BOTTOM = FOOT_Y - 7;
+            const AVAIL_H = BOTTOM - TOP;
             const NAVY = [27, 54, 93];
+            const hrsPdf = n => _fmtN(Math.round(Number(n || 0) * 100) / 100) + ' h';
+
+            const PROFILES = [
+                { titleH: 15.5, infoFs: 9, infoLh: 4.2, infoPad: 9,   gap: 5.5, secH: 6.4, thH: 6.0, tdFs: 7.4, tdLh: 3.6, tdPad: 3.4, sigGap: 20, sigH: 11 },
+                { titleH: 13.0, infoFs: 8.5, infoLh: 3.8, infoPad: 7.5, gap: 4.0, secH: 5.8, thH: 5.4, tdFs: 7.1, tdLh: 3.3, tdPad: 2.3, sigGap: 14, sigH: 10 },
+                { titleH: 11.5, infoFs: 8.2, infoLh: 3.5, infoPad: 6.5, gap: 3.0, secH: 5.4, thH: 5.0, tdFs: 6.8, tdLh: 3.0, tdPad: 1.7, sigGap: 11, sigH: 9.5 }
+            ];
+
+            const measureInfoH = (info, pf) => {
+                const colW = CW / 2;
+                let total = 0;
+                for (let i = 0; i < info.length; i += 2) {
+                    const cells = [info[i], info[i + 1]];
+                    doc.setFont('helvetica', 'bold'); doc.setFontSize(pf.infoFs);
+                    const lines = cells.map(c => doc.splitTextToSize(clean(c[1]), colW - 8));
+                    total += Math.max(...lines.map(l => l.length), 1) * pf.infoLh + pf.infoPad;
+                }
+                return total;
+            };
+
+            const measureRowsH = (cols, rowsData, pf) => rowsData.map(row => {
+                const wrapped = row.map((cell, ci) => {
+                    if (cols[ci].check) return [''];
+                    const isBold = !!cols[ci].bold || (ci === cols.length - 1 && !cols[ci].check);
+                    doc.setFont('helvetica', isBold ? 'bold' : 'normal'); doc.setFontSize(pf.tdFs);
+                    return doc.splitTextToSize(clean(cell), cols[ci].w - 3.5);
+                });
+                return Math.max(...wrapped.map(l => l.length), 1) * pf.tdLh + pf.tdPad;
+            });
+
             let y = TOP;
             let techFirstPage = 1;
             const pageRanges = [];
@@ -927,16 +958,7 @@
                 doc.addImage(letterhead.footer, 'JPEG', M, FOOT_Y, CW, IMG_H);
             };
             const newPage = () => { doc.addPage(); decorate(); y = TOP; };
-            const ensure = h => { if (y + h > BOTTOM) { newPage(); return true; } return false; };
-            const sectionTitle = text => {
-                ensure(16);
-                doc.setFillColor(...NAVY); doc.rect(M, y, CW, 6.4, 'F');
-                doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(255, 255, 255);
-                doc.text(text.toUpperCase(), M + 3, y + 4.4);
-                y += 6.4;
-            };
 
-            /* Dibuja un check vectorial limpio en jsPDF (Helvetica estándar no soporta glifo Unicode ✓) */
             const drawVectorCheck = (cx, cy) => {
                 doc.setDrawColor(5, 150, 105);
                 doc.setLineWidth(0.55);
@@ -944,54 +966,16 @@
                 doc.line(cx - 0.35, cy + 1.25, cx + 1.75, cy - 1.15);
             };
 
-            const drawTable = (cols, rowsData) => {
-                const header = () => {
-                    doc.setFillColor(226, 232, 240); doc.rect(M, y, CW, 6, 'F');
-                    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.4); doc.setTextColor(15, 23, 42);
-                    let x = M;
-                    cols.forEach(c => {
-                        if (c.right) doc.text(c.h, x + c.w - 2, y + 4, { align: 'right' });
-                        else if (c.center) doc.text(c.h, x + c.w / 2, y + 4, { align: 'center' });
-                        else doc.text(c.h, x + 2, y + 4);
-                        x += c.w;
-                    });
-                    y += 6;
-                };
-                header();
-                rowsData.forEach((row, i) => {
-                    const wrapped = row.map((cell, ci) => {
-                        if (cols[ci].check) return [''];
-                        const isBold = !!cols[ci].bold || (ci === cols.length - 1 && !cols[ci].check);
-                        doc.setFont('helvetica', isBold ? 'bold' : 'normal'); doc.setFontSize(7.4);
-                        return doc.splitTextToSize(clean(cell), cols[ci].w - 3.5);
-                    });
-                    const rowH = Math.max(...wrapped.map(l => l.length), 1) * 3.6 + 3.4;
-                    if (y + rowH > BOTTOM) { newPage(); header(); }
-                    if (i % 2 === 1) { doc.setFillColor(244, 247, 251); doc.rect(M, y, CW, rowH, 'F'); }
-                    let x = M;
-                    wrapped.forEach((lines, ci) => {
-                        if (cols[ci].check) {
-                            if (row[ci] === true) {
-                                drawVectorCheck(x + cols[ci].w / 2, y + rowH / 2 - 0.2);
-                            } else {
-                                doc.setFont('helvetica', 'normal'); doc.setFontSize(7.4); doc.setTextColor(148, 163, 184);
-                                doc.text('-', x + cols[ci].w / 2, y + 4.2, { align: 'center' });
-                            }
-                            x += cols[ci].w;
-                            return;
-                        }
-                        const isBold = !!cols[ci].bold || (ci === cols.length - 1 && !cols[ci].check);
-                        doc.setFont('helvetica', isBold ? 'bold' : 'normal'); doc.setFontSize(7.4); doc.setTextColor(30, 41, 59);
-                        if (cols[ci].right) doc.text(lines, x + cols[ci].w - 2, y + 4.2, { align: 'right' });
-                        else if (cols[ci].center) doc.text(lines, x + cols[ci].w / 2, y + 4.2, { align: 'center' });
-                        else doc.text(lines, x + 2, y + 4.2);
-                        x += cols[ci].w;
-                    });
-                    doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.2); doc.line(M, y + rowH, M + CW, y + rowH);
-                    y += rowH;
-                });
-            };
-            const hrsPdf = n => _fmtN(Math.round(Number(n || 0) * 100) / 100) + ' h';
+            const detailCols = [
+                { h: 'Fecha',    w: 23 },
+                { h: 'Cliente',  w: 63 },
+                { h: 'C. Costo', w: 24, center: true },
+                { h: 'Tipo',     w: 22 },
+                { h: 'Horario',  w: 23, center: true },
+                { h: 'Horas',    w: 15, right: true, bold: true },
+                { h: 'Aliment.', w: CW - 170, center: true, check: true }
+            ];
+            const sumCols = [{ h: 'Concepto', w: CW - 50 }, { h: 'Cantidad', w: 50, right: true }];
 
             techs.forEach((tech, ti) => {
                 if (ti === 0) decorate(); else newPage();
@@ -1001,13 +985,6 @@
                 const mealCount = tech.rows.filter(x => Number(x.meal_amount) > 0).length;
                 const docNo = docNoDe(tech.consecutive);
 
-                doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(15, 23, 42);
-                doc.text('LEGALIZACIÓN DE HORAS EXTRAS', PW / 2, y + 5, { align: 'center' });
-                doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(100, 116, 139);
-                doc.text('Documento N.º ' + docNo, PW / 2, y + 10.5, { align: 'center' });
-                y += 16;
-
-                /* Ficha superior sin valores monetarios ("TOTAL A LEGALIZAR" queda solo interno en el panel) */
                 const info = [
                     ['Técnico', tech.name],
                     ['Cargo', cargoDe(tech.role)],
@@ -1016,73 +993,159 @@
                     ['Horas aprobadas', hrsPdf(totHours) + ' (' + tech.rows.length + ' reg.)'],
                     ['Auxilios de alimentación', mealCount > 0 ? String(mealCount) : '0']
                 ];
-                const colW = CW / 2;
-                for (let i = 0; i < info.length; i += 2) {
-                    const cells = [info[i], info[i + 1]];
-                    doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
-                    const lines = cells.map(c => doc.splitTextToSize(clean(c[1]), colW - 8));
-                    const h = Math.max(...lines.map(l => l.length)) * 4.2 + 9;
-                    ensure(h + 2);
-                    cells.forEach((c, k) => {
-                        const x = M + k * colW;
-                        doc.setDrawColor(203, 213, 225); doc.setLineWidth(0.25); doc.rect(x, y, colW, h);
-                        doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(100, 116, 139);
-                        doc.text(c[0].toUpperCase(), x + 3, y + 4);
-                        doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(15, 23, 42);
-                        doc.text(lines[k], x + 3, y + 9);
-                    });
-                    y += h;
-                }
-                y += 6;
+                const detailRows = tech.rows.map(x => {
+                    const horario = (x.start_at || x.end_at) ? (hm(x.start_at) + '-' + hm(x.end_at)) : 'Manual';
+                    return [
+                        dmyPdf(x.work_date),
+                        x.client_name || '-',
+                        resolveCostCenterNumber(x.client_id, x.client_name),
+                        TYPES[x.overtime_type] || x.overtime_type || '-',
+                        horario,
+                        hrsPdf(x.hours),
+                        Number(x.meal_amount) > 0
+                    ];
+                });
 
-                sectionTitle('Detalle de horas extras');
-                // Columnas limpias sin montos en $: Fecha, Cliente, C. Costo, Tipo, Horario, Horas, Aliment. (check)
-                drawTable(
-                    [
-                        { h: 'Fecha',    w: 23 },
-                        { h: 'Cliente',  w: 63 },
-                        { h: 'C. Costo', w: 24, center: true },
-                        { h: 'Tipo',     w: 22 },
-                        { h: 'Horario',  w: 23, center: true },
-                        { h: 'Horas',    w: 15, right: true, bold: true },
-                        { h: 'Aliment.', w: CW - 170, center: true, check: true }
-                    ],
-                    tech.rows.map(x => {
-                        const horario = (x.start_at || x.end_at) ? (hm(x.start_at) + '-' + hm(x.end_at)) : 'Manual';
-                        return [
-                            dmyPdf(x.work_date),
-                            x.client_name || '-',
-                            resolveCostCenterNumber(x.client_id, x.client_name),
-                            TYPES[x.overtime_type] || x.overtime_type || '-',
-                            horario,
-                            hrsPdf(x.hours),
-                            Number(x.meal_amount) > 0
-                        ];
-                    })
-                );
-                y += 6;
-
-                /* Consolidado contabilizado por técnico (solo cantidades de horas y alimentación, sin valores en $) */
-                sectionTitle('Consolidado contabilizado');
                 const byType = { diurna: 0, nocturna: 0, dominical: 0, festiva: 0 };
                 tech.rows.forEach(x => {
                     const k = String(x.overtime_type || '').toLowerCase();
                     if (Object.prototype.hasOwnProperty.call(byType, k)) byType[k] += Number(x.hours) || 0;
                 });
-                const summaryRows = [
-                    ['Registros contabilizados', String(tech.rows.length)]
-                ];
+                const summaryRows = [['Registros contabilizados', String(tech.rows.length)]];
                 [['diurna', 'Horas extras diurnas'], ['nocturna', 'Horas extras nocturnas'], ['dominical', 'Horas extras dominicales'], ['festiva', 'Horas extras festivas']].forEach(([k, lbl]) => {
                     if (byType[k] > 0) summaryRows.push([lbl, hrsPdf(byType[k])]);
                 });
                 summaryRows.push(['Total horas extras aprobadas', hrsPdf(totHours)]);
                 summaryRows.push(['Auxilios de alimentación aprobados', String(mealCount)]);
 
-                drawTable([{ h: 'Concepto', w: CW - 50 }, { h: 'Cantidad', w: 50, right: true }], summaryRows);
+                /* Selección inteligente de densidad */
+                let pf = PROFILES[0];
+                let fitsOnePage = false;
+                for (let pi = 0; pi < PROFILES.length; pi++) {
+                    const cand = PROFILES[pi];
+                    const hInfo = measureInfoH(info, cand);
+                    const hDet  = measureRowsH(detailCols, detailRows, cand).reduce((a, b) => a + b, 0);
+                    const hSum  = measureRowsH(sumCols, summaryRows, cand).reduce((a, b) => a + b, 0);
+                    const totalH = cand.titleH + hInfo + cand.gap
+                        + cand.secH + cand.thH + hDet + cand.gap
+                        + cand.secH + cand.thH + hSum
+                        + cand.sigGap + cand.sigH;
+                    if (totalH <= AVAIL_H) {
+                        pf = cand;
+                        fitsOnePage = true;
+                        break;
+                    }
+                }
+                if (!fitsOnePage) pf = PROFILES[0];
+
+                const sectionTitle = text => {
+                    doc.setFillColor(...NAVY); doc.rect(M, y, CW, pf.secH, 'F');
+                    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.8); doc.setTextColor(255, 255, 255);
+                    doc.text(text.toUpperCase(), M + 3, y + pf.secH * 0.69);
+                    y += pf.secH;
+                };
+
+                const drawTableHeader = cols => {
+                    doc.setFillColor(226, 232, 240); doc.rect(M, y, CW, pf.thH, 'F');
+                    doc.setFont('helvetica', 'bold'); doc.setFontSize(pf.tdFs); doc.setTextColor(15, 23, 42);
+                    let x = M;
+                    cols.forEach(c => {
+                        if (c.right) doc.text(c.h, x + c.w - 2, y + pf.thH * 0.68, { align: 'right' });
+                        else if (c.center) doc.text(c.h, x + c.w / 2, y + pf.thH * 0.68, { align: 'center' });
+                        else doc.text(c.h, x + 2, y + pf.thH * 0.68);
+                        x += c.w;
+                    });
+                    y += pf.thH;
+                };
+
+                const drawTable = (cols, rowsData, forceBreakBeforeIdx) => {
+                    drawTableHeader(cols);
+                    rowsData.forEach((row, i) => {
+                        const wrapped = row.map((cell, ci) => {
+                            if (cols[ci].check) return [''];
+                            const isBold = !!cols[ci].bold || (ci === cols.length - 1 && !cols[ci].check);
+                            doc.setFont('helvetica', isBold ? 'bold' : 'normal'); doc.setFontSize(pf.tdFs);
+                            return doc.splitTextToSize(clean(cell), cols[ci].w - 3.5);
+                        });
+                        const rowH = Math.max(...wrapped.map(l => l.length), 1) * pf.tdLh + pf.tdPad;
+                        if ((forceBreakBeforeIdx != null && i === forceBreakBeforeIdx) || (y + rowH > BOTTOM)) {
+                            newPage();
+                            drawTableHeader(cols);
+                        }
+                        if (i % 2 === 1) { doc.setFillColor(244, 247, 251); doc.rect(M, y, CW, rowH, 'F'); }
+                        let x = M;
+                        const textY = y + pf.tdLh + pf.tdPad * 0.25;
+                        wrapped.forEach((lines, ci) => {
+                            if (cols[ci].check) {
+                                if (row[ci] === true) {
+                                    drawVectorCheck(x + cols[ci].w / 2, y + rowH / 2 - 0.2);
+                                } else {
+                                    doc.setFont('helvetica', 'normal'); doc.setFontSize(pf.tdFs); doc.setTextColor(148, 163, 184);
+                                    doc.text('-', x + cols[ci].w / 2, textY, { align: 'center' });
+                                }
+                                x += cols[ci].w;
+                                return;
+                            }
+                            const isBold = !!cols[ci].bold || (ci === cols.length - 1 && !cols[ci].check);
+                            doc.setFont('helvetica', isBold ? 'bold' : 'normal'); doc.setFontSize(pf.tdFs); doc.setTextColor(30, 41, 59);
+                            if (cols[ci].right) doc.text(lines, x + cols[ci].w - 2, textY, { align: 'right' });
+                            else if (cols[ci].center) doc.text(lines, x + cols[ci].w / 2, textY, { align: 'center' });
+                            else doc.text(lines, x + 2, textY);
+                            x += cols[ci].w;
+                        });
+                        doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.2); doc.line(M, y + rowH, M + CW, y + rowH);
+                        y += rowH;
+                    });
+                };
+
+                /* Título */
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(13.5); doc.setTextColor(15, 23, 42);
+                doc.text('LEGALIZACIÓN DE HORAS EXTRAS', PW / 2, y + 4.5, { align: 'center' });
+                doc.setFont('helvetica', 'normal'); doc.setFontSize(8.2); doc.setTextColor(100, 116, 139);
+                doc.text('Documento N.º ' + docNo, PW / 2, y + 9.5, { align: 'center' });
+                y += pf.titleH;
+
+                /* Ficha del técnico */
+                const colW = CW / 2;
+                for (let i = 0; i < info.length; i += 2) {
+                    const cells = [info[i], info[i + 1]];
+                    doc.setFont('helvetica', 'bold'); doc.setFontSize(pf.infoFs);
+                    const lines = cells.map(c => doc.splitTextToSize(clean(c[1]), colW - 8));
+                    const h = Math.max(...lines.map(l => l.length), 1) * pf.infoLh + pf.infoPad;
+                    cells.forEach((c, k) => {
+                        const x = M + k * colW;
+                        doc.setDrawColor(203, 213, 225); doc.setLineWidth(0.25); doc.rect(x, y, colW, h);
+                        doc.setFont('helvetica', 'normal'); doc.setFontSize(6.3); doc.setTextColor(100, 116, 139);
+                        doc.text(c[0].toUpperCase(), x + 3, y + 3.6);
+                        doc.setFont('helvetica', 'bold'); doc.setFontSize(pf.infoFs); doc.setTextColor(15, 23, 42);
+                        doc.text(lines[k], x + 3, y + 3.6 + pf.infoLh + 0.5);
+                    });
+                    y += h;
+                }
+                y += pf.gap;
+
+                /* Regla anti-huérfanas para 2+ páginas */
+                const sumBlockH = pf.gap + pf.secH + pf.thH + measureRowsH(sumCols, summaryRows, pf).reduce((a, b) => a + b, 0) + pf.sigGap + pf.sigH;
+                let forceBreakIdx = null;
+                if (!fitsOnePage && detailRows.length > 4) {
+                    const rowHeights = measureRowsH(detailCols, detailRows, pf);
+                    const tableEndY = y + pf.secH + pf.thH + rowHeights.reduce((a, b) => a + b, 0);
+                    if (tableEndY <= BOTTOM && (tableEndY + sumBlockH > BOTTOM)) {
+                        forceBreakIdx = Math.max(1, detailRows.length - 3);
+                    }
+                }
+
+                sectionTitle('Detalle de horas extras');
+                drawTable(detailCols, detailRows, forceBreakIdx);
+
+                if (!fitsOnePage && (y + sumBlockH > BOTTOM)) newPage();
+                else y += pf.gap;
+
+                sectionTitle('Consolidado contabilizado');
+                drawTable(sumCols, summaryRows, null);
 
                 /* Firmas: Técnico y Director de Mantenimiento */
-                ensure(36);
-                y += 22;
+                y += pf.sigGap;
                 const sigW = 74, sigGap = 22;
                 const sx1 = M + (CW - (sigW * 2 + sigGap)) / 2;
                 const sx2 = sx1 + sigW + sigGap;
@@ -1090,13 +1153,13 @@
                 doc.line(sx1, y, sx1 + sigW, y);
                 doc.line(sx2, y, sx2 + sigW, y);
 
-                doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(15, 23, 42);
-                doc.text(doc.splitTextToSize(clean(tech.name), sigW - 2).slice(0, 2), sx1 + sigW / 2, y + 4.6, { align: 'center' });
-                doc.text('Director de Mantenimiento', sx2 + sigW / 2, y + 4.6, { align: 'center' });
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(8.3); doc.setTextColor(15, 23, 42);
+                doc.text(doc.splitTextToSize(clean(tech.name), sigW - 2).slice(0, 2), sx1 + sigW / 2, y + 4.4, { align: 'center' });
+                doc.text('Director de Mantenimiento', sx2 + sigW / 2, y + 4.4, { align: 'center' });
 
-                doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(100, 116, 139);
-                doc.text('Firma del Técnico', sx1 + sigW / 2, y + 9.2, { align: 'center' });
-                doc.text('Firma y Aprobación', sx2 + sigW / 2, y + 9.2, { align: 'center' });
+                doc.setFont('helvetica', 'normal'); doc.setFontSize(6.8); doc.setTextColor(100, 116, 139);
+                doc.text('Firma del Técnico', sx1 + sigW / 2, y + 8.8, { align: 'center' });
+                doc.text('Firma y Aprobación', sx2 + sigW / 2, y + 8.8, { align: 'center' });
 
                 pageRanges.push([techFirstPage, doc.getNumberOfPages()]);
             });
