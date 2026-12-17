@@ -2219,7 +2219,9 @@ async function authPedirNuevaClave() {
             'signature_decision:payload->>signatureDecision',
             'signature_decision_at:payload->>signatureDecisionAt',
             'progress_snapshot:payload->progressSnapshot',
-            'email_log:payload->emailLog'
+            'email_log:payload->emailLog',
+            'ai_summary:payload->aiSummary',
+            'corrective_brief:payload->>correctiveBrief'
         ].join(',');
 
         function hvacOrderSummaryFromRow(row) {
@@ -2260,6 +2262,8 @@ async function authPedirNuevaClave() {
                     ? { timestamp: row.signature_timestamp || '', name: row.signature_name || '' } : null,
                 progressSnapshot: (row.progress_snapshot && typeof row.progress_snapshot === 'object') ? row.progress_snapshot : null,
                 emailLog: (row.email_log && typeof row.email_log === 'object') ? row.email_log : null,
+                aiSummary: (row.ai_summary && typeof row.ai_summary === 'object') ? row.ai_summary : null,
+                correctiveBrief: row.corrective_brief || '',
                 _hvacSummaryOnly: true
             };
         }
@@ -4784,6 +4788,7 @@ async function authPedirNuevaClave() {
             workOrders.push(orderObj);
             if (item.type === 'CORRECTIVO') {
                 corrNormalizeItemEquipments(item);
+                const matchedDescs = [];
                 (item.correctiveEquipments || []).forEach(p => {
                     const rKey = p.revKey || corrBuildRevKey(p, item.client);
                     const matched = selectedRevKeys.length
@@ -4793,8 +4798,10 @@ async function authPedirNuevaClave() {
                         p.state = 'Programado';
                         p.scheduledOrderId = orderId;
                         p.scheduledDate = date;
+                        if (p.desc && p.desc !== 'Sin descripción') matchedDescs.push(String(p.desc).trim());
                     }
                 });
+                if (matchedDescs.length) orderObj.correctiveBrief = [...new Set(matchedDescs)].join(' · ').slice(0, 320);
                 corrRefreshItem(item);
                 corrAutoStatus(item);
             } else {
@@ -11024,7 +11031,15 @@ async function authPedirNuevaClave() {
                 const orderId = String(o.id || '');
                 const client = String(o.client || o.clientName || '');
                 const technician = String(o.technician || '');
-                const matchesText = !searchText || [orderId, client, technician].some(value => normText(value).includes(searchText));
+                let eqNamesSearch = '';
+                if (searchText && Array.isArray(o.equipmentIds) && o.equipmentIds.length) {
+                    eqNamesSearch = o.equipmentIds.map(id => {
+                        const eq = equipmentCatalog.find(e => String(e.id) === String(id) || String(e.code) === String(id));
+                        return eq ? `${eq.name || ''} ${eq.type || ''} ${eq.zoneName || ''}` : '';
+                    }).join(' ');
+                }
+                const briefSearch = searchText ? `${o.correctiveBrief || ''} ${(o.aiSummary && o.aiSummary.resumen) || ''}` : '';
+                const matchesText = !searchText || [orderId, client, technician, eqNamesSearch, briefSearch].some(value => normText(value).includes(searchText));
                 const matchesClient = matchesClientFilter(client, selectedClient);
                 const matchesStatus = selectedStatus === 'ALL' || hvacOrderState(o) === selectedStatus;
                 return matchesText && matchesClient && matchesStatus;
@@ -11128,9 +11143,54 @@ async function authPedirNuevaClave() {
                     statusBadge += `<div class="text-[10px] text-slate-500 mt-1">Matriz ${esc(hvacMatrixBase(o))}: <b>${HVAC_ST_LABEL[ms]}</b> (${okParts}/${mParts.length} partes)</div>`;
                 }
 
+                // Subtítulo limpio debajo del cliente: SOLO NOMBRE de equipos (nunca el código)
+                const rType = typeof billingRoutineType === 'function' ? billingRoutineType(o) : 'PREVENTIVO';
+                const isCorOrRev = rType === 'CORRECTIVO' || rType === 'REVISION';
+                const eqNameList = [];
+                let missingEqForPage = false;
+                eqIds.forEach(eqId => {
+                    const eq = equipmentCatalog.find(e => String(e.id) === String(eqId) || String(e.code) === String(eqId));
+                    if (eq) {
+                        const cleanName = String(eq.name || eq.type || 'Equipo sin nombre').trim();
+                        if (cleanName) eqNameList.push(cleanName);
+                    } else {
+                        missingEqForPage = true;
+                    }
+                });
+                if (missingEqForPage && typeof window.hvacHydrateHistoryPageEquipments === 'function') {
+                    window.hvacHydrateHistoryPageEquipments(pageList);
+                }
+
+                let clientSubHtml = '';
+                if (eqNameList.length > 0) {
+                    const shown = eqNameList.slice(0, 2).map(esc).join(' · ');
+                    const extra = eqNameList.length > 2 ? ` <span class="text-slate-400 font-semibold">+${eqNameList.length - 2} más</span>` : '';
+                    clientSubHtml = `<div class="text-[11px] font-semibold text-slate-600 mt-0.5 leading-snug max-w-xs truncate" title="${esc(eqNameList.join(' · '))}">${shown}${extra}</div>`;
+                } else if (o.zoneName) {
+                    clientSubHtml = `<div class="text-[11px] font-medium text-slate-500 mt-0.5">${esc(o.zoneName)}</div>`;
+                }
+
+                const isAiOpen = !!(window.hvacAiExpandedOrders && window.hvacAiExpandedOrders.has(String(o.id)));
+                const aiToggleBtn = isCorOrRev
+                    ? `<button type="button" onclick="window.toggleHistoryAiSummary && window.toggleHistoryAiSummary('${escJs(o.id)}')" class="ml-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold border transition ${isAiOpen ? 'bg-teal-600 text-white border-teal-600 shadow-sm' : 'bg-teal-50 text-teal-700 border-teal-200 hover:bg-teal-100'}" title="Desplegar resumen inteligente con IA">
+                        <i class="fa-solid fa-wand-magic-sparkles text-[9px]"></i>
+                        <span>IA</span>
+                        <i class="fa-solid fa-chevron-${isAiOpen ? 'up' : 'down'} text-[8px]"></i>
+                       </button>`
+                    : '';
+
+                const aiRowHtml = (isCorOrRev && isAiOpen && typeof window.renderHistoryAiRowHtml === 'function')
+                    ? window.renderHistoryAiRowHtml(o)
+                    : '';
+
                 tbody.insertAdjacentHTML('beforeend', `<tr>
-                    <td class="font-bold text-slate-900">${esc(o.id)}</td>
-                    <td class="font-bold text-teal-700">${esc(o.client)}</td>
+                    <td class="font-bold text-slate-900 whitespace-nowrap">
+                        <div class="inline-flex items-center">${esc(o.id)}${aiToggleBtn}</div>
+                    </td>
+                    <td>
+                        <div class="font-bold text-teal-700">${esc(o.client)}</div>
+                        ${clientSubHtml}
+                    </td>
                     <td class="font-medium text-slate-600">${esc(o.technician || 'Sin asignar')}</td>
                     <td class="font-medium">${esc(o.date || '-')}</td>
                     <td>
@@ -11152,7 +11212,7 @@ async function authPedirNuevaClave() {
                             ${isCurrentAdmin() ? `<button onclick="deleteRoutineFromHistory('${escJs(o.id)}')" class="p-2 text-rose-600 hover:bg-rose-50 rounded-xl transition" title="Eliminar rutina y sus intervenciones"><i class="fa-solid fa-trash"></i></button>` : ''}
                         </div>
                     </td>
-                </tr>`);
+                </tr>${aiRowHtml}`);
             });
             // Avance real de las filas visibles (una llamada diminuta; solo repinta si algo cambió)
             historyState.lastPage = pageList;
