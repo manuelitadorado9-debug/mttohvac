@@ -1447,6 +1447,13 @@
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Cliente / Sede *<span id="nr-client-lock" class="hidden ml-2 text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md"><i class="fa-solid fa-lock"></i> Bloqueado en edición</span></label>
                     <select id="nr-client" required onchange="renderAvailableEquipmentForNewRoutine()" class="input-box font-bold text-xs"></select>
+                    <div id="nr-corrective-banner" class="hidden mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-2 min-w-0 text-xs text-amber-900">
+                            <i class="fa-solid fa-triangle-exclamation text-amber-600 shrink-0"></i>
+                            <span id="nr-corrective-banner-text" class="font-semibold"></span>
+                        </div>
+                        <button type="button" id="nr-corrective-banner-btn" class="px-2.5 py-1 text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-lg transition shrink-0"><i class="fa-solid fa-list-check mr-1"></i>Ver correctivos</button>
+                    </div>
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Tipo de Mantenimiento *</label>
@@ -1506,6 +1513,27 @@
                     <button type="submit" id="nr-submit-btn" class="btn-teal text-xs flex-1 sm:flex-none justify-center"><i class="fa-solid fa-circle-plus"></i> <span id="nr-submit-label">Registrar y Programar Rutina</span></button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- DIALOGO: AVISO DE CORRECTIVOS PENDIENTES AL GENERAR RUTINA -->
+    <div id="nr-corr-prompt-modal-backdrop" class="modal-backdrop hidden" style="z-index: 10008;">
+        <div class="modal-card max-w-md">
+            <div class="flex items-start justify-between border-b pb-3 mb-3 gap-3">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0"><i class="fa-solid fa-triangle-exclamation"></i></span>
+                    <div>
+                        <h3 class="font-black text-slate-900 text-sm">Correctivos pendientes en Agenda</h3>
+                        <p id="nr-corr-prompt-client" class="text-xs font-bold text-amber-700 mt-0.5"></p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeNrCorrectivePrompt()" class="modal-close" aria-label="Cerrar" title="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <p id="nr-corr-prompt-msg" class="text-xs text-slate-600 leading-relaxed mb-4"></p>
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100 flex-wrap">
+                <button type="button" onclick="closeNrCorrectivePrompt()" class="px-3.5 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition flex-1 sm:flex-none justify-center">Ahora no, seguir</button>
+                <button type="button" id="nr-corr-prompt-open-btn" class="btn-teal text-xs flex-1 sm:flex-none justify-center"><i class="fa-solid fa-list-check"></i> Ver correctivos pendientes</button>
+            </div>
         </div>
     </div>
 
@@ -2308,7 +2336,7 @@
         </div>
     </div>
 
-    <script src="js/admin/app.js?v=20261217_3"></script>
+    <script src="js/admin/app.js?v=20261217_5"></script>
     <!-- Capa de interfaz (solo presentación): no altera la lógica ni los datos de la aplicación -->
     <script src="js/admin/nav-tabs.js?v=f2"></script>
 

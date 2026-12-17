@@ -4388,7 +4388,17 @@ async function authPedirNuevaClave() {
             const item = agendaItems.find(x => x.id === id);
             if (!item) return;
             currentCorrClientItemId = id;
-            document.getElementById('corrective-client-modal-backdrop').classList.remove('hidden');
+            const modalEl = document.getElementById('corrective-client-modal-backdrop');
+            if (modalEl) {
+                let maxZ = 10002;
+                document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach(el => {
+                    if (el === modalEl || el.id === 'app-login-screen') return;
+                    const z = parseInt(window.getComputedStyle(el).zIndex, 10) || parseInt(el.style.zIndex, 10) || 9999;
+                    if (z > maxZ && z < 10020) maxZ = z;
+                });
+                modalEl.style.zIndex = String(maxZ + 1);
+                modalEl.classList.remove('hidden');
+            }
             renderCorrectiveClientModal();
 
             if (navigator.onLine) {
@@ -4662,7 +4672,13 @@ async function authPedirNuevaClave() {
             if (!item) return;
 
             const schModal = document.getElementById('schedule-agenda-modal-backdrop');
-            schModal.style.zIndex = '10004';
+            let maxZ = 10004;
+            document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach(el => {
+                if (el === schModal || el.id === 'app-login-screen') return;
+                const z = parseInt(window.getComputedStyle(el).zIndex, 10) || parseInt(el.style.zIndex, 10) || 9999;
+                if (z > maxZ && z < 10022) maxZ = z;
+            });
+            schModal.style.zIndex = String(maxZ + 1);
             schModal.classList.remove('hidden');
             document.getElementById('sch-agenda-id').value = item.id;
             document.getElementById('sch-agenda-client-display').value = item.client;
@@ -5988,8 +6004,76 @@ async function authPedirNuevaClave() {
             if (histNote) histNote.remove();
         }
 
+        let nrLastCorrPromptClient = '';
+
+        function closeNrCorrectivePrompt() {
+            const m = document.getElementById('nr-corr-prompt-modal-backdrop');
+            if (m) m.classList.add('hidden');
+        }
+
+        function hideNrCorrectiveBanner() {
+            const b = document.getElementById('nr-corrective-banner');
+            if (b) b.classList.add('hidden');
+        }
+
+        async function checkClientPendingCorrectivesForRoutine(client, showDialog) {
+            hideNrCorrectiveBanner();
+            if (!client) return;
+            // Si aún no se ha sincronizado la agenda en esta sesión, traerla rápidamente de la nube
+            if (navigator.onLine && typeof loadCloudStateKeys === 'function' && !(estadoCtl && estadoCtl.ultimo && estadoCtl.ultimo.HVAC_AGENDA_BACKUP)) {
+                try {
+                    if (await loadCloudStateKeys(['HVAC_AGENDA_BACKUP'], false)) restoreLocalAppData();
+                } catch (_) {}
+            }
+            if ((document.getElementById('nr-client') || {}).value !== client) return;
+            migrateLegacyCorrectiveItems(false);
+            const item = findOpenCorrItem(client);
+            if (!item) return;
+
+            const eqs = Array.isArray(item.correctiveEquipments) ? item.correctiveEquipments : [];
+            const pendRevs = eqs.filter(e => e && e.state === 'Pendiente');
+            const progRevs = eqs.filter(e => e && e.state === 'Programado');
+            if (!pendRevs.length && !progRevs.length) return;
+
+            const uniqueEqs = new Set([...pendRevs, ...progRevs].map(e => String(e.code || e.eqKey || ''))).size;
+            const summaryTxt = pendRevs.length > 0
+                ? `${pendRevs.length} correctivo(s) pendiente(s) en ${uniqueEqs} equipo(s)` + (progRevs.length ? ` · ${progRevs.length} programado(s)` : '')
+                : `${progRevs.length} correctivo(s) programado(s) en ${uniqueEqs} equipo(s)`;
+
+            // Mostrar aviso persistente dentro del formulario
+            const banner = document.getElementById('nr-corrective-banner');
+            const bannerTxt = document.getElementById('nr-corrective-banner-text');
+            const bannerBtn = document.getElementById('nr-corrective-banner-btn');
+            if (banner && bannerTxt && bannerBtn) {
+                bannerTxt.textContent = `Agenda: ${summaryTxt}`;
+                bannerBtn.onclick = () => openCorrectiveClientModal(item.id);
+                banner.classList.remove('hidden');
+            }
+
+            // Mostrar diálogo emergente la primera vez que se selecciona este cliente en el modal (solo si hay pendientes)
+            if (showDialog && pendRevs.length > 0 && nrLastCorrPromptClient !== client) {
+                nrLastCorrPromptClient = client;
+                const modal = document.getElementById('nr-corr-prompt-modal-backdrop');
+                const cliEl = document.getElementById('nr-corr-prompt-client');
+                const msgEl = document.getElementById('nr-corr-prompt-msg');
+                const openBtn = document.getElementById('nr-corr-prompt-open-btn');
+                if (modal && cliEl && msgEl && openBtn) {
+                    cliEl.textContent = client;
+                    msgEl.textContent = `Este cliente tiene ${pendRevs.length} revisión(es) con correctivo pendiente en ${uniqueEqs} equipo(s) registrada(s) en la Agenda de Gestión. ¿Deseas ver los correctivos pendientes antes de continuar con la rutina?`;
+                    openBtn.onclick = () => {
+                        closeNrCorrectivePrompt();
+                        openCorrectiveClientModal(item.id);
+                    };
+                    modal.classList.remove('hidden');
+                }
+            }
+        }
+
         async function openNewRoutineModal() {
             nrEditingId = null;
+            nrLastCorrPromptClient = '';
+            hideNrCorrectiveBanner();
+            closeNrCorrectivePrompt();
             document.getElementById('new-routine-modal-backdrop').classList.remove('hidden');
             const keepClient = (document.getElementById('nr-client') || {}).value || '';   // útil al crear varias rutinas seguidas del mismo cliente
             nrResetForm();                                   // fecha, presupuesto, técnicos, periodicidad
@@ -6091,14 +6175,42 @@ async function authPedirNuevaClave() {
                     <span class="text-slate-500 text-xs font-medium">- ${esc(e.name || e.type || 'Sin nombre')}</span>
                 </label>`);
             });
+            const assignedLabels = [];
+            const unassignedLabels = [];
             picker.querySelectorAll('.nr-eq-checkbox').forEach(cb => {
                 const on = ids.includes(String(cb.value));
                 cb.checked = on;
+                const lbl = cb.closest('label') || cb.parentElement;
                 if (on && nrEqHasExec(order, cb.value)) {
                     cb.disabled = true;
-                    cb.parentElement.insertAdjacentHTML('beforeend', '<span class="ml-auto text-[10px] font-black uppercase text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">Ejecutado</span>');
+                    lbl.insertAdjacentHTML('beforeend', '<span class="ml-auto text-[10px] font-black uppercase text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">Ejecutado</span>');
+                }
+                if (on) {
+                    lbl.classList.add('border-teal-200', 'bg-teal-50/40');
+                    assignedLabels.push(lbl);
+                } else {
+                    unassignedLabels.push(lbl);
                 }
             });
+
+            // Solo al abrir en modo edición: mostrar primero los equipos asignados y debajo los sin asignar (sin reordenar al marcar/desmarcar)
+            if (assignedLabels.length) {
+                const frag = document.createDocumentFragment();
+                const hdrA = document.createElement('div');
+                hdrA.className = 'text-[10px] font-black uppercase tracking-wider text-teal-700 px-1 pt-0.5 pb-1 flex items-center gap-1.5';
+                hdrA.innerHTML = `<i class="fa-solid fa-check-circle"></i><span>Asignados en esta rutina (${assignedLabels.length})</span>`;
+                frag.appendChild(hdrA);
+                assignedLabels.forEach(l => frag.appendChild(l));
+                if (unassignedLabels.length) {
+                    const hdrU = document.createElement('div');
+                    hdrU.className = 'text-[10px] font-black uppercase tracking-wider text-slate-400 px-1 pt-2.5 pb-1 border-t border-slate-200/80 mt-1.5';
+                    hdrU.textContent = `Sin asignar (${unassignedLabels.length})`;
+                    frag.appendChild(hdrU);
+                    unassignedLabels.forEach(l => frag.appendChild(l));
+                }
+                picker.innerHTML = '';
+                picker.appendChild(frag);
+            }
         }
 
         async function saveEditedRoutine() {
@@ -6198,10 +6310,12 @@ async function authPedirNuevaClave() {
             const container = document.getElementById('nr-equipments-picker');
             container.innerHTML = '';
             if (!client) {
+                hideNrCorrectiveBanner();
                 container.innerHTML = '<p class="text-slate-400 p-2 text-center text-xs">Selecciona un cliente primero.</p>';
                 return;
             }
 
+            checkClientPendingCorrectivesForRoutine(client, !nrEditingId);
             container.innerHTML = '<p class="text-slate-400 p-2 text-center text-xs">Cargando equipos del cliente…</p>';
             nrShowBillingRef();
             await ensureClientEquipments(client);
