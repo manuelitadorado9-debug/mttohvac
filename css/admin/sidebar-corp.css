@@ -1,44 +1,57 @@
 /* =========================================================================
-   HVAC · Barra lateral corporativa v4 (68px -> 278px flotante)
-   - Iconos nítidos de alto contraste con volumen sutil (estilo SaaS empresarial).
-   - Emblema principal superior azul eléctrico con turbina cian + paleta azul marino integrada al panel.
-   - Apertura automática al pasar el cursor y efectos reactivos (solo en Web).
-   - Móvil / Tablet (< 1024px) intacto sin efectos de cursor.
+   HVAC · Barra lateral corporativa v5 (riel 68px -> panel flotante 272px)
+   Rediseño: integrada con la paleta de la app (teal #14c4b4 → cielo #0ea5e9
+   sobre tinta #0a1224), sin cápsulas con borde en cada icono, un único
+   resaltado limpio para el módulo activo y bordes/radios consistentes.
+   - Escritorio (>= 1024px): riel que se abre al pasar el cursor.
+   - Móvil / tablet (< 1024px): drawer táctil clásico.
    ========================================================================= */
 
 :root {
   --corp-rail-w: 68px;
-  --corp-rail-exp: 278px;
-  --corp-bg: #0b1633;
-  --corp-bg-grad: linear-gradient(180deg, #0b1633 0%, #0e1e42 52%, #09132b 100%);
-  --corp-surface: #14274f;
-  --corp-border: rgba(148, 184, 235, 0.14);
-  --corp-text: #cbd5e1;
-  --corp-ico: #dbeafe;
+  --corp-rail-exp: 284px;
+
+  /* Superficie (misma familia de tintas que los tokens oscuros de la app) */
+  --corp-bg-top: #0d1833;
+  --corp-bg-bot: #0a1226;
+  --corp-line: rgba(255, 255, 255, 0.07);
+  --corp-line-strong: rgba(255, 255, 255, 0.12);
+
+  /* Texto */
+  --corp-text: #a9b7d3;
+  --corp-text-dim: #5f7096;
   --corp-text-hover: #ffffff;
-  --corp-accent: #14b8a6;
-  --corp-accent-bright: #2dd4bf;
-  --corp-accent-bg: rgba(20, 184, 166, 0.16);
-  --corp-brand-grad: linear-gradient(145deg, #3378ff 0%, #1f60f0 55%, #1649c8 100%);
-  --corp-brand-cyan: #52e5ff;
+
+  /* Acento = marca de la app */
+  --corp-accent: #14c4b4;
+  --corp-accent-bright: #5eead4;
+  --corp-sky: #0ea5e9;
+  --corp-brand-grad: linear-gradient(135deg, #14c4b4 0%, #0ea5e9 100%);
+  --corp-active-bg: linear-gradient(90deg, rgba(20, 196, 180, 0.17), rgba(14, 165, 233, 0.05));
+  --corp-hover-bg: rgba(255, 255, 255, 0.055);
+
+  --corp-radius: 10px;
   --corp-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Base de la barra lateral */
+/* ---------- Base de la barra ---------- */
 #sidebar-drawer {
-  background: var(--corp-bg-grad) !important;
-  border-right: 1px solid var(--corp-border) !important;
+  background:
+    radial-gradient(340px 220px at 0 0, rgba(20, 196, 180, 0.10), transparent 70%),
+    linear-gradient(180deg, var(--corp-bg-top) 0%, var(--corp-bg-bot) 100%) !important;
+  border-right: 1px solid var(--corp-line) !important;
   box-shadow: none !important;
+  overflow: hidden;
 }
 #sidebar-drawer::before {
   display: none !important;
 }
 
-/* Cabecera / Marca */
+/* ---------- Cabecera / marca ---------- */
 #sidebar-drawer .rail-brand {
-  height: 66px;
-  padding: 0 14px !important;
-  border-bottom: 1px solid var(--corp-border);
+  min-height: calc(64px + var(--safe-t, 0px));
+  padding: var(--safe-t, 0px) 14px 0 !important;
+  border-bottom: 1px solid var(--corp-line);
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
@@ -47,150 +60,168 @@
 #sidebar-drawer .rail-brand > div:first-child {
   display: flex !important;
   align-items: center !important;
-  gap: 11px !important;
+  gap: 12px !important;
   min-width: 0 !important;
   flex: 1 1 auto !important;
-  overflow: visible !important;
 }
 #sidebar-drawer .rail-brand > div:first-child > div:last-child {
   min-width: 0 !important;
   flex: 1 1 auto !important;
-  overflow: visible !important;
 }
 
-/* Emblema principal corporativo: cuadrado azul eléctrico con turbina cian */
 #sidebar-drawer .rail-logo {
-  flex: 0 0 40px !important;
-  width: 40px !important;
-  height: 40px !important;
+  flex: 0 0 38px !important;
+  width: 38px !important;
+  height: 38px !important;
   margin: 0 !important;
   border-radius: 11px !important;
   background: var(--corp-brand-grad) !important;
-  border: 1px solid rgba(125, 185, 255, 0.42) !important;
+  border: 0 !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    0 6px 18px -5px rgba(37, 99, 235, 0.62) !important;
-  color: var(--corp-brand-cyan) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 8px 18px -8px rgba(20, 196, 180, 0.75) !important;
+  color: #ffffff !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
   cursor: pointer;
-  transition:
-    transform 0.24s var(--corp-ease),
-    box-shadow 0.24s var(--corp-ease),
-    filter 0.24s ease;
+  transition: transform 0.24s var(--corp-ease), box-shadow 0.24s var(--corp-ease), filter 0.24s ease;
 }
 #sidebar-drawer .rail-logo .corp-brand-svg {
-  width: 28px;
-  height: 28px;
-  filter: drop-shadow(0 0 4px rgba(82, 229, 255, 0.32));
+  width: 26px;
+  height: 26px;
   transition: transform 0.55s var(--corp-ease);
 }
 
 #sidebar-drawer .rail-brand h3 {
-  font-size: 0.78rem !important;
+  font-size: 0.76rem !important;
   font-weight: 800 !important;
-  letter-spacing: 0.04em !important;
+  letter-spacing: 0.08em !important;
   color: #ffffff !important;
   white-space: nowrap !important;
-  overflow: visible !important;
-  text-overflow: clip !important;
-  line-height: 1.15 !important;
+  line-height: 1.2 !important;
   margin: 0 !important;
 }
+#sidebar-drawer .rail-brand h3::after {
+  content: "GMAO Enterprise";
+  display: block;
+  margin-top: 3px;
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--corp-accent-bright);
+  opacity: 0.85;
+}
 
-/* Botón colapsar discreto en escritorio */
+/* Botón colapsar (escritorio) */
 #corp-rail-toggle {
-  flex: 0 0 26px;
-  width: 26px;
-  height: 26px;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
-  color: #cbd5e1;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--corp-text);
   display: none;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
 }
 #corp-rail-toggle .corp-svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 
-/* Etiqueta "Navegación" */
+/* Botón cerrar (móvil) */
+#sidebar-drawer .rail-close {
+  border-radius: var(--corp-radius) !important;
+  border: 1px solid var(--corp-line) !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: var(--corp-text) !important;
+}
+
+/* ---------- Etiqueta de sección ---------- */
 #sidebar-drawer .rail-label {
-  padding: 12px 18px 6px !important;
+  padding: 14px 20px 6px !important;
   font-size: 0.62rem !important;
   font-weight: 800 !important;
-  letter-spacing: 0.12em !important;
-  color: #7c93b8 !important;
+  letter-spacing: 0.14em !important;
+  color: var(--corp-text-dim) !important;
   white-space: nowrap;
   overflow: hidden;
 }
 
-/* Contenedor de enlaces */
+/* ---------- Lista de navegación ---------- */
 #sidebar-drawer #sidebar-nav-list {
-  padding: 8px 10px 12px !important;
-  gap: 4px !important;
+  padding: 4px 10px 14px !important;
+  gap: 2px !important;
   scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+#sidebar-drawer #sidebar-nav-list::-webkit-scrollbar {
+  width: 6px;
+}
+#sidebar-drawer #sidebar-nav-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 99px;
+  border: 0;
+}
+#sidebar-drawer #sidebar-nav-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.26);
 }
 
-/* Ítems y botones de grupo: texto más claro y legible */
+/* Ítems y botones de grupo */
 #sidebar-drawer #sidebar-nav-list a,
 #sidebar-drawer #sidebar-nav-list .nav-group-btn {
   position: relative !important;
   display: flex !important;
   align-items: center !important;
   gap: 11px !important;
+  width: 100%;
   min-height: 42px !important;
   height: 42px !important;
-  padding: 0 9px !important;
-  border-radius: 10px !important;
-  font-size: 0.80rem !important;
-  font-weight: 550 !important;
+  padding: 0 10px !important;
+  border: 0 !important;
+  border-radius: var(--corp-radius) !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.005em;
   color: var(--corp-text) !important;
   background: transparent !important;
   box-shadow: none !important;
+  text-decoration: none !important;
   white-space: nowrap !important;
   overflow: hidden !important;
-  transition:
-    background-color 0.2s var(--corp-ease),
-    color 0.2s var(--corp-ease),
-    transform 0.22s var(--corp-ease),
-    border-color 0.2s var(--corp-ease) !important;
+  transform: none !important;
+  transition: background-color 0.18s var(--corp-ease), color 0.18s var(--corp-ease) !important;
 }
 
-/* Cápsula sutil para cada icono: les da presencia, brillo limpio y nitidez cuando está cerrada */
+/* Icono: sin cápsula ni borde, limpio y alineado */
 #sidebar-drawer .corp-ico-wrap,
 #sidebar-drawer #sidebar-nav-list a i,
 #sidebar-drawer #sidebar-nav-list .nav-group-btn .ng-ico {
-  flex: 0 0 30px !important;
-  width: 30px !important;
-  height: 30px !important;
-  border-radius: 8px !important;
-  background: rgba(148, 184, 235, 0.08) !important;
-  border: 1px solid rgba(148, 184, 235, 0.13) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
-  color: var(--corp-ico) !important;
+  flex: 0 0 24px !important;
+  width: 24px !important;
+  height: 24px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #8fa3c7 !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  transition:
-    transform 0.22s var(--corp-ease),
-    color 0.2s var(--corp-ease),
-    background-color 0.2s var(--corp-ease),
-    border-color 0.2s var(--corp-ease),
-    box-shadow 0.2s var(--corp-ease) !important;
+  font-size: 0.9rem !important;
+  transition: color 0.18s var(--corp-ease), transform 0.22s var(--corp-ease) !important;
 }
-
 #sidebar-drawer .corp-svg {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   stroke: currentColor;
-  stroke-width: 1.9;
+  stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
   fill: none;
@@ -198,38 +229,65 @@
 }
 #sidebar-drawer .corp-svg .corp-tone {
   fill: currentColor;
-  fill-opacity: 0.18;
+  fill-opacity: 0.14;
   stroke: none;
 }
 
-/* Estado activo: icono protagonista en turquesa satinado + fila destacada */
+/* Etiqueta: recorte elegante si es larga */
+#sidebar-drawer #sidebar-nav-list a > span:not(.corp-ico-wrap):not(#nav-tools-badge),
+#sidebar-drawer #sidebar-nav-list .nav-group-btn .ng-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+/* Hover (también táctil/teclado) */
+#sidebar-drawer #sidebar-nav-list a:hover,
+#sidebar-drawer #sidebar-nav-list .nav-group-btn:hover {
+  background: var(--corp-hover-bg) !important;
+  color: var(--corp-text-hover) !important;
+  transform: none !important;
+}
+#sidebar-drawer #sidebar-nav-list a:hover .corp-ico-wrap,
+#sidebar-drawer #sidebar-nav-list .nav-group-btn:hover .ng-ico {
+  color: var(--corp-accent-bright) !important;
+}
+
+/* Foco por teclado */
+#sidebar-drawer #sidebar-nav-list a:focus-visible,
+#sidebar-drawer #sidebar-nav-list .nav-group-btn:focus-visible,
+#sidebar-drawer .rail-foot button:focus-visible,
+#corp-rail-toggle:focus-visible,
+#sidebar-drawer .rail-logo:focus-visible {
+  outline: 2px solid var(--corp-accent-bright) !important;
+  outline-offset: -2px;
+}
+
+/* ---------- Estado activo: UN solo resaltado ---------- */
 #sidebar-drawer #sidebar-nav-list a[aria-current="page"] {
-  background: var(--corp-accent-bg) !important;
+  background: var(--corp-active-bg) !important;
   color: #ffffff !important;
   font-weight: 650 !important;
-  box-shadow: inset 0 0 0 1px rgba(45, 212, 191, 0.24) !important;
 }
 #sidebar-drawer #sidebar-nav-list a[aria-current="page"] .corp-ico-wrap,
 #sidebar-drawer #sidebar-nav-list a[aria-current="page"] i {
-  background: linear-gradient(145deg, #14b8a6, #0d9488) !important;
-  border-color: rgba(94, 234, 212, 0.4) !important;
-  color: #ffffff !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 4px 10px -3px rgba(20, 184, 166, 0.55) !important;
+  color: var(--corp-accent-bright) !important;
 }
 #sidebar-drawer #sidebar-nav-list a[aria-current="page"] .corp-svg .corp-tone {
   fill-opacity: 0.28;
 }
+/* Indicador lateral pegado al borde de la barra */
 #sidebar-drawer #sidebar-nav-list a[aria-current="page"]::before {
   content: "" !important;
   position: absolute !important;
   left: 0 !important;
-  top: 9px !important;
-  bottom: 9px !important;
+  top: 11px !important;
+  bottom: 11px !important;
   width: 3px !important;
   border-radius: 0 3px 3px 0 !important;
-  background: var(--corp-accent-bright) !important;
+  background: linear-gradient(180deg, var(--corp-accent-bright), var(--corp-sky)) !important;
 }
 
 /* Grupo con hijo activo */
@@ -238,111 +296,151 @@
   font-weight: 650 !important;
 }
 #sidebar-drawer #sidebar-nav-list .nav-group.has-active > .nav-group-btn .ng-ico {
-  background: rgba(20, 184, 166, 0.18) !important;
-  border-color: rgba(45, 212, 191, 0.35) !important;
   color: var(--corp-accent-bright) !important;
 }
 
-/* Flecha de submenú animada */
+/* Flecha del submenú */
 #sidebar-drawer #sidebar-nav-list .nav-group-btn .ng-chev {
   margin-left: auto;
-  font-size: 0.64rem !important;
-  color: #94a3b8 !important;
-  transition: transform 0.26s var(--corp-ease), color 0.2s ease !important;
+  flex: 0 0 auto;
+  font-size: 0.62rem !important;
+  color: var(--corp-text-dim) !important;
+  transition: transform 0.26s var(--corp-ease), color 0.18s ease !important;
+}
+#sidebar-drawer #sidebar-nav-list .nav-group-btn:hover .ng-chev,
+#sidebar-drawer #sidebar-nav-list .nav-group.open > .nav-group-btn .ng-chev {
+  color: var(--corp-text) !important;
 }
 
-/* Submenús con despliegue suave */
+/* ---------- Submenús ---------- */
 #sidebar-drawer #sidebar-nav-list .nav-sub {
   transition: grid-template-rows 0.28s var(--corp-ease) !important;
 }
 #sidebar-drawer #sidebar-nav-list .nav-sub-in {
-  margin-left: 24px !important;
-  padding-left: 10px !important;
-  border-left: 1px solid rgba(255, 255, 255, 0.11) !important;
-  gap: 3px !important;
+  margin-left: 21px !important;
+  padding-left: 8px !important;
+  border-left: 1px solid var(--corp-line-strong) !important;
+  gap: 2px !important;
+}
+#sidebar-drawer #sidebar-nav-list .nav-group.open .nav-sub-in {
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
 }
 #sidebar-drawer #sidebar-nav-list .nav-sub-in a {
-  min-height: 37px !important;
-  height: 37px !important;
-  font-size: 0.77rem !important;
+  min-height: 36px !important;
+  height: 36px !important;
+  gap: 10px !important;
+  font-size: 0.775rem !important;
+  font-weight: 550 !important;
   padding: 0 8px !important;
 }
-#sidebar-drawer #sidebar-nav-list .nav-sub-in a .corp-ico-wrap {
-  flex: 0 0 26px !important;
-  width: 26px !important;
-  height: 26px !important;
-  border-radius: 7px !important;
+#sidebar-drawer #sidebar-nav-list .nav-sub-in a .corp-ico-wrap,
+#sidebar-drawer #sidebar-nav-list .nav-sub-in a i {
+  flex: 0 0 20px !important;
+  width: 20px !important;
+  height: 20px !important;
 }
 #sidebar-drawer #sidebar-nav-list .nav-sub-in a .corp-svg {
-  width: 15.5px;
-  height: 15.5px;
+  width: 17px;
+  height: 17px;
+}
+/* En submenús el indicador lateral lo da la línea guía: se acentúa */
+#sidebar-drawer #sidebar-nav-list .nav-sub-in a[aria-current="page"]::before {
+  left: -9px !important;
+  top: 8px !important;
+  bottom: 8px !important;
+  width: 2px !important;
+  border-radius: 2px !important;
 }
 
-/* Contador de Recogida de Herramientas */
+/* ---------- Contador de Recogida de Herramientas ---------- */
 #sidebar-drawer #nav-tools-badge {
+  flex: 0 0 auto;
+  margin-left: auto;
   background: #f59e0b !important;
-  color: #0f172a !important;
+  color: #1a1203 !important;
   font-size: 10px !important;
   font-weight: 800 !important;
   line-height: 1 !important;
   padding: 3px 6px !important;
+  min-width: 18px;
+  text-align: center;
   border-radius: 999px !important;
+  box-shadow: 0 0 0 2px var(--corp-bg-bot);
 }
 
-/* Pie de la barra */
+/* ---------- Pie ---------- */
 #sidebar-drawer .rail-foot {
   margin: 0 !important;
-  padding: 10px 12px max(10px, var(--safe-b)) !important;
+  padding: 12px 12px max(12px, var(--safe-b, 0px)) !important;
   border-radius: 0 !important;
-  background: rgba(6, 13, 30, 0.34) !important;
+  background: rgba(4, 9, 22, 0.38) !important;
   border: 0 !important;
-  border-top: 1px solid var(--corp-border) !important;
+  border-top: 1px solid var(--corp-line) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 6px !important;
+  gap: 8px !important;
 }
 #sidebar-drawer .rail-foot #sidebar-sync-badge {
-  font-size: 0.73rem !important;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.72rem !important;
   font-weight: 600 !important;
-  color: #cbd5e1 !important;
-  transition: opacity 0.2s var(--corp-ease);
+  color: var(--corp-text) !important;
+}
+#sidebar-drawer .rail-foot #sidebar-sync-badge i {
+  font-size: 0.8rem;
 }
 #sidebar-drawer .rail-foot .rail-settings-btn,
 #sidebar-drawer .rail-foot button[onclick*="logoutSession"] {
-  flex: 0 0 34px !important;
-  height: 34px !important;
-  border-radius: 8px !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  background: rgba(255, 255, 255, 0.045) !important;
-  color: #e2e8f0 !important;
+  flex: 0 0 36px !important;
+  height: 36px !important;
+  border-radius: var(--corp-radius) !important;
+  border: 1px solid var(--corp-line) !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  color: var(--corp-text) !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  padding: 0 9px !important;
-  font-size: 0.74rem !important;
-  font-weight: 600 !important;
-  box-shadow: none !important;
-  transition: background-color 0.2s var(--corp-ease), color 0.2s var(--corp-ease), border-color 0.2s ease, transform 0.2s var(--corp-ease) !important;
-}
-#sidebar-drawer .rail-foot .rail-settings-btn {
-  width: 34px !important;
+  gap: 6px !important;
   padding: 0 !important;
+  font-size: 0.74rem !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+  transition: background-color 0.18s var(--corp-ease), color 0.18s var(--corp-ease), border-color 0.18s ease !important;
+}
+#sidebar-drawer .rail-foot .rail-settings-btn .corp-svg,
+#sidebar-drawer .rail-foot button[onclick*="logoutSession"] .corp-svg {
+  width: 17px;
+  height: 17px;
 }
 #sidebar-drawer .rail-foot button[onclick*="logoutSession"] {
   flex: 0 0 auto !important;
-  color: #fecdd3 !important;
-  border-color: rgba(244, 63, 94, 0.2) !important;
-  background: rgba(244, 63, 94, 0.08) !important;
+  padding: 0 12px !important;
+  color: #fda4af !important;
+  border-color: rgba(244, 63, 94, 0.22) !important;
+  background: rgba(244, 63, 94, 0.07) !important;
+}
+#sidebar-drawer .rail-foot .rail-settings-btn:hover {
+  background: var(--corp-hover-bg) !important;
+  border-color: var(--corp-line-strong) !important;
+  color: #ffffff !important;
 }
 #sidebar-drawer .rail-foot .rail-settings-btn.is-active {
-  background: linear-gradient(145deg, #14b8a6, #0d9488) !important;
+  background: var(--corp-active-bg) !important;
+  border-color: rgba(94, 234, 212, 0.35) !important;
+  color: var(--corp-accent-bright) !important;
+  box-shadow: none !important;
+}
+#sidebar-drawer .rail-foot button[onclick*="logoutSession"]:hover {
+  background: rgba(244, 63, 94, 0.18) !important;
+  border-color: rgba(244, 63, 94, 0.4) !important;
   color: #ffffff !important;
-  border-color: rgba(94, 234, 212, 0.4) !important;
 }
 
 /* =========================================================================
-   SOLO VERSIÓN WEB / ESCRITORIO (>= 1024px)
+   ESCRITORIO (>= 1024px)
    ========================================================================= */
 @media (min-width: 1024px) {
   :root {
@@ -358,12 +456,11 @@
     visibility: visible !important;
     transition:
       width 0.28s var(--corp-ease),
-      box-shadow 0.28s var(--corp-ease),
-      border-color 0.28s ease !important;
+      box-shadow 0.28s var(--corp-ease) !important;
     will-change: width;
   }
 
-  /* Efectos de cursor exclusivamente en equipos con mouse */
+  /* Efectos reactivos solo con mouse */
   @media (hover: hover) and (pointer: fine) {
     #sidebar-drawer::after {
       content: "";
@@ -372,8 +469,8 @@
       pointer-events: none;
       opacity: 0;
       background: radial-gradient(
-        250px circle at var(--corp-mx, 34px) var(--corp-my, 120px),
-        rgba(45, 212, 191, 0.10),
+        240px circle at var(--corp-mx, 34px) var(--corp-my, 120px),
+        rgba(20, 196, 180, 0.07),
         transparent 72%
       );
       transition: opacity 0.3s ease;
@@ -387,81 +484,22 @@
       z-index: 1;
     }
 
-    #sidebar-drawer #sidebar-nav-list a::after,
-    #sidebar-drawer #sidebar-nav-list .nav-group-btn::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      pointer-events: none;
-      opacity: 0;
-      background: radial-gradient(
-        130px circle at var(--item-mx, 50%) var(--item-my, 50%),
-        rgba(45, 212, 191, 0.16),
-        rgba(255, 255, 255, 0.04) 55%,
-        transparent 100%
-      );
-      transition: opacity 0.2s ease;
-    }
-    #sidebar-drawer #sidebar-nav-list a:hover::after,
-    #sidebar-drawer #sidebar-nav-list .nav-group-btn:hover::after {
-      opacity: 1;
-    }
-
-    #sidebar-drawer #sidebar-nav-list a:hover,
-    #sidebar-drawer #sidebar-nav-list .nav-group-btn:hover {
-      background: rgba(255, 255, 255, 0.06) !important;
-      color: var(--corp-text-hover) !important;
-    }
-    #sidebar-drawer.corp-expanded #sidebar-nav-list a:hover,
-    #sidebar-drawer.corp-expanded #sidebar-nav-list .nav-group-btn:hover {
-      transform: translateX(3px) !important;
-    }
-    #sidebar-drawer #sidebar-nav-list a:not([aria-current="page"]):hover .corp-ico-wrap,
-    #sidebar-drawer #sidebar-nav-list .nav-group-btn:hover .ng-ico {
-      background: rgba(20, 184, 166, 0.18) !important;
-      border-color: rgba(45, 212, 191, 0.42) !important;
-      color: var(--corp-accent-bright) !important;
-      transform: scale(1.07);
-    }
-    #sidebar-drawer #sidebar-nav-list .nav-group-btn:hover .ng-chev {
-      color: #ffffff !important;
-    }
     #sidebar-drawer #sidebar-nav-list a:active,
     #sidebar-drawer #sidebar-nav-list .nav-group-btn:active {
-      transform: scale(0.985) !important;
+      background: rgba(255, 255, 255, 0.09) !important;
     }
 
     #sidebar-drawer .rail-logo:hover {
-      filter: brightness(1.08);
+      filter: brightness(1.07);
       transform: scale(1.05);
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.45),
-        0 10px 24px -6px rgba(37, 99, 235, 0.78) !important;
     }
     #sidebar-drawer .rail-logo:hover .corp-brand-svg {
       transform: rotate(60deg);
     }
     #corp-rail-toggle:hover {
-      background: rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.08);
       color: #ffffff;
-      border-color: rgba(255, 255, 255, 0.24);
-      transform: translateX(-1px);
-    }
-    #sidebar-drawer .rail-foot .rail-settings-btn:hover {
-      background: rgba(255, 255, 255, 0.11) !important;
-      border-color: rgba(255, 255, 255, 0.2) !important;
-      color: #ffffff !important;
-    }
-    #sidebar-drawer .rail-foot .rail-settings-btn:hover .corp-svg {
-      transform: rotate(35deg);
-      transition: transform 0.35s var(--corp-ease);
-    }
-    #sidebar-drawer .rail-foot button[onclick*="logoutSession"]:hover {
-      background: rgba(244, 63, 94, 0.2) !important;
-      border-color: rgba(244, 63, 94, 0.4) !important;
-      color: #ffffff !important;
-      transform: translateX(1px);
+      border-color: var(--corp-line-strong);
     }
   }
 
@@ -469,30 +507,28 @@
     display: inline-flex;
   }
 
-  /* Transiciones suaves de textos al abrir/cerrar */
+  /* Textos: aparecen suavemente al abrir */
   #sidebar-drawer .rail-brand > div:first-child > div:last-child,
   #sidebar-drawer .rail-label,
   #sidebar-drawer #sidebar-nav-list a > span:not(.corp-ico-wrap):not(#nav-tools-badge),
   #sidebar-drawer #sidebar-nav-list .nav-group-btn .ng-label,
   #sidebar-drawer #sidebar-nav-list .nav-group-btn .ng-chev {
     opacity: 1;
-    transform: translateX(0);
-    transition: opacity 0.2s var(--corp-ease) 0.04s, transform 0.22s var(--corp-ease) 0.04s;
+    transition: opacity 0.2s var(--corp-ease) 0.05s;
   }
 
-  /* Estado expandido flotante */
+  /* Expandido flotante */
   #sidebar-drawer.corp-expanded {
     width: var(--corp-rail-exp) !important;
-    border-right-color: rgba(255, 255, 255, 0.13) !important;
-    box-shadow: 20px 0 48px -12px rgba(2, 6, 23, 0.78) !important;
+    border-right-color: var(--corp-line-strong) !important;
+    box-shadow: 24px 0 56px -18px rgba(2, 6, 23, 0.7) !important;
   }
 
-  /* =======================================================================
-     Estado colapsado (68px): todo centrado y de alta visibilidad
-     ======================================================================= */
+  /* ---------- Colapsado (68px): centrado y nítido ---------- */
   #sidebar-drawer:not(.corp-expanded) .rail-brand {
     justify-content: center !important;
-    padding: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
     gap: 0 !important;
   }
   #sidebar-drawer:not(.corp-expanded) .rail-brand > div:first-child {
@@ -517,40 +553,35 @@
   }
 
   #sidebar-drawer:not(.corp-expanded) #sidebar-nav-list {
-    padding: 12px 10px !important;
+    padding: 12px 11px !important;
     align-items: center;
   }
-
   #sidebar-drawer:not(.corp-expanded) #sidebar-nav-list .nav-group {
     width: 100%;
     align-items: center;
   }
-
   #sidebar-drawer:not(.corp-expanded) #sidebar-nav-list .nav-sub {
     display: none !important;
   }
 
   #sidebar-drawer:not(.corp-expanded) #sidebar-nav-list a,
   #sidebar-drawer:not(.corp-expanded) #sidebar-nav-list .nav-group-btn {
-    width: 44px !important;
+    width: 46px !important;
     height: 44px !important;
     min-height: 44px !important;
     padding: 0 !important;
     gap: 0 !important;
     justify-content: center !important;
   }
-
-  /* Iconos un punto más grandes y limpios cuando está cerrada */
   #sidebar-drawer:not(.corp-expanded) .corp-ico-wrap,
   #sidebar-drawer:not(.corp-expanded) #sidebar-nav-list .nav-group-btn .ng-ico {
-    flex: 0 0 34px !important;
-    width: 34px !important;
-    height: 34px !important;
-    border-radius: 9px !important;
+    flex: 0 0 28px !important;
+    width: 28px !important;
+    height: 28px !important;
   }
   #sidebar-drawer:not(.corp-expanded) .corp-svg {
-    width: 19px;
-    height: 19px;
+    width: 21px;
+    height: 21px;
   }
 
   #sidebar-drawer:not(.corp-expanded) #sidebar-nav-list a > span:not(.corp-ico-wrap):not(#nav-tools-badge),
@@ -560,56 +591,56 @@
     opacity: 0 !important;
   }
 
-  /* Si el módulo activo vive dentro de un grupo, resaltar el icono del grupo en turquesa sólido */
-  #sidebar-drawer:not(.corp-expanded) #sidebar-nav-list .nav-group.has-active > .nav-group-btn .ng-ico {
-    background: linear-gradient(145deg, #14b8a6, #0d9488) !important;
-    border-color: rgba(94, 234, 212, 0.4) !important;
-    color: #ffffff !important;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.28),
-      0 4px 10px -3px rgba(20, 184, 166, 0.55) !important;
+  /* Grupo con módulo activo dentro: resalta su icono + barra lateral */
+  #sidebar-drawer:not(.corp-expanded) #sidebar-nav-list .nav-group.has-active > .nav-group-btn {
+    background: var(--corp-active-bg) !important;
   }
   #sidebar-drawer:not(.corp-expanded) #sidebar-nav-list .nav-group.has-active > .nav-group-btn::before {
     content: "";
     position: absolute;
     left: 0;
-    top: 10px;
-    bottom: 10px;
+    top: 11px;
+    bottom: 11px;
     width: 3px;
     border-radius: 0 3px 3px 0;
-    background: var(--corp-accent-bright);
+    background: linear-gradient(180deg, var(--corp-accent-bright), var(--corp-sky));
   }
 
+  /* Contador como punto sobre el icono */
   #sidebar-drawer:not(.corp-expanded) #nav-tools-badge {
     position: absolute;
     top: 3px;
-    right: 2px;
+    right: 3px;
+    margin: 0;
     padding: 2px 4px !important;
     font-size: 9px !important;
     min-width: 15px;
-    text-align: center;
   }
 
   #sidebar-drawer:not(.corp-expanded) .rail-foot {
     flex-direction: column !important;
     justify-content: center !important;
     align-items: center !important;
-    padding: 10px 0 max(10px, var(--safe-b)) !important;
-    gap: 7px !important;
+    padding: 12px 0 max(12px, var(--safe-b, 0px)) !important;
+    gap: 8px !important;
   }
   #sidebar-drawer:not(.corp-expanded) .rail-foot #sidebar-sync-badge {
+    flex: 0 0 auto;
     font-size: 0 !important;
-    width: 36px;
-    height: 30px;
+    width: 40px;
+    height: 24px;
     justify-content: center !important;
     gap: 0 !important;
   }
   #sidebar-drawer:not(.corp-expanded) .rail-foot #sidebar-sync-badge i {
-    font-size: 0.92rem !important;
+    font-size: 0.95rem !important;
     margin: 0 !important;
   }
+  #sidebar-drawer:not(.corp-expanded) .rail-foot .rail-settings-btn,
   #sidebar-drawer:not(.corp-expanded) .rail-foot button[onclick*="logoutSession"] {
-    width: 34px !important;
+    flex: 0 0 38px !important;
+    width: 38px !important;
+    height: 38px !important;
     padding: 0 !important;
     gap: 0 !important;
     font-size: 0 !important;
@@ -620,19 +651,30 @@
 }
 
 /* =========================================================================
-   MÓVIL / TABLET (< 1024px): Drawer táctil clásico, sin efectos de cursor
+   MÓVIL / TABLET (< 1024px): drawer táctil
    ========================================================================= */
 @media (max-width: 1023.98px) {
   #sidebar-drawer {
-    width: min(282px, 88vw) !important;
+    width: min(288px, 88vw) !important;
+    box-shadow: 24px 0 60px -20px rgba(2, 6, 23, 0.8) !important;
   }
   #sidebar-drawer:not(.sidebar-open) {
     transform: translateX(-105%) !important;
     visibility: hidden !important;
+    box-shadow: none !important;
   }
   #sidebar-drawer.sidebar-open {
     transform: none !important;
     visibility: visible !important;
+  }
+  #sidebar-drawer #sidebar-nav-list a,
+  #sidebar-drawer #sidebar-nav-list .nav-group-btn {
+    height: 46px !important;
+    min-height: 46px !important;
+  }
+  #sidebar-drawer #sidebar-nav-list .nav-sub-in a {
+    height: 42px !important;
+    min-height: 42px !important;
   }
   #corp-rail-toggle,
   #corp-rail-tooltip {

@@ -5,42 +5,43 @@
 /* --- Botón en la barra lateral (adaptable a riel 68px colapsado y 278px abierto) --- */
 #sidebar-ai-search-wrap {
   flex: 0 0 auto;
-  padding: 10px 14px 4px;
+  padding: 12px 12px 2px;
 }
 #sidebar-ai-search-btn {
   width: 100%;
   height: 40px;
-  border-radius: 11px;
-  border: 1px solid rgba(45, 212, 191, 0.34);
-  background: linear-gradient(135deg, rgba(20, 184, 166, 0.20), rgba(37, 99, 235, 0.16));
-  color: #e2e8f0;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.045);
+  color: #a9b7d3;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 11px;
-  font-size: 0.77rem;
-  font-weight: 700;
+  padding: 0 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.18s ease, box-shadow 0.2s ease;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 6px 16px -8px rgba(20, 184, 166, 0.45);
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  box-shadow: none;
 }
-#sidebar-ai-search-btn:hover {
-  border-color: rgba(94, 234, 212, 0.65);
-  background: linear-gradient(135deg, rgba(20, 184, 166, 0.30), rgba(37, 99, 235, 0.24));
+#sidebar-ai-search-btn:hover,
+#sidebar-ai-search-btn:focus-visible {
+  border-color: rgba(94, 234, 212, 0.45);
+  background: rgba(20, 196, 180, 0.10);
   color: #ffffff;
-  transform: translateY(-1px);
+  outline: none;
 }
 #sidebar-ai-search-btn .ai-sb-ico {
-  flex: 0 0 24px;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background: rgba(45, 212, 191, 0.20);
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  border-radius: 0;
+  background: transparent;
   color: #5eead4;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.78rem;
+  font-size: 0.85rem;
 }
 #sidebar-ai-search-btn .ai-sb-txt {
   flex: 1 1 auto;
@@ -51,34 +52,34 @@
 }
 #sidebar-ai-search-btn .ai-sb-kbd {
   flex: 0 0 auto;
-  font-size: 0.63rem;
-  font-weight: 800;
+  font-size: 0.62rem;
+  font-weight: 700;
   padding: 2px 6px;
   border-radius: 6px;
-  background: rgba(15, 23, 42, 0.52);
-  border: 1px solid rgba(148, 163, 184, 0.24);
-  color: #94a3b8;
+  background: rgba(2, 6, 23, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #7f90b4;
   letter-spacing: 0.03em;
 }
 
 @media (min-width: 1024px) {
   #sidebar-drawer:not(.corp-expanded) #sidebar-ai-search-wrap {
-    padding: 10px 12px 2px !important;
+    padding: 12px 11px 2px !important;
     display: flex;
     justify-content: center;
   }
   #sidebar-drawer:not(.corp-expanded) #sidebar-ai-search-btn {
-    width: 44px !important;
+    width: 46px !important;
     height: 44px !important;
     padding: 0 !important;
     justify-content: center !important;
     gap: 0 !important;
   }
   #sidebar-drawer:not(.corp-expanded) #sidebar-ai-search-btn .ai-sb-ico {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
     background: transparent;
-    font-size: 0.95rem;
+    font-size: 1rem;
   }
   #sidebar-drawer:not(.corp-expanded) #sidebar-ai-search-btn .ai-sb-txt,
   #sidebar-drawer:not(.corp-expanded) #sidebar-ai-search-btn .ai-sb-kbd {
