@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="color-scheme" content="light dark">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#f1f4fa">
@@ -63,41 +63,51 @@
         <div class="processing-card"><span class="processing-spinner" aria-hidden="true"></span><span id="app-processing-label">Procesando información…</span></div>
     </div>
 
-    <div id="app-login-screen" class="modal-backdrop" style="z-index: 10005;">
-        <div class="login-shell">
-            <div class="login-brand">
-                <div>
-                    <span class="login-logo"><i class="fa-solid fa-snowflake"></i></span>
-                    <h2>Mantenimiento HVAC <span>inteligente</span> y trazable.</h2>
-                    <p class="lead">Planifica rutinas, ejecuta en campo, firma digitalmente y factura desde un solo lugar, sincronizado en la nube.</p>
-                    <div class="login-feats">
-                        <div><i class="fa-solid fa-calendar-check"></i> Programación y agenda de gestión</div>
-                        <div><i class="fa-solid fa-file-pdf"></i> Informes PDF oficiales con firma del cliente</div>
-                        <div><i class="fa-solid fa-cloud-arrow-up"></i> Datos y evidencias seguras en Supabase y R2</div>
-                    </div>
+    <div id="app-login-screen" class="modal-backdrop" data-login-mode="admin" style="z-index: 10005;">
+        <div class="hero-stage">
+            <div class="brand-lockup">
+                <span class="login-logo"><i class="fa-solid fa-snowflake"></i></span>
+                <div class="brand-title">
+                    <span>Smart Maintenance</span>
+                    <h1>HVAC Mantenimiento</h1>
+                    <p>Panel Administrativo</p>
                 </div>
-                <p class="text-[11px] font-semibold" style="color:#52618a">GMAO Enterprise · Smart Maintenance System</p>
             </div>
-            <div class="login-form-pane">
-                <div class="mb-6">
-                    <h1 class="text-2xl font-black text-slate-900 tracking-tight">Bienvenido de nuevo</h1>
-                    <p class="text-xs text-slate-500 font-medium mt-1">Ingresa tus credenciales para acceder al sistema.</p>
+        </div>
+        <div class="stage-wrap">
+            <div class="login-shell" id="login-shell">
+                <div class="login-brand">
+                    <div>
+                        <h2>Mantenimiento HVAC <span>inteligente</span> y trazable.</h2>
+                        <p class="lead">Planifica rutinas, ejecuta en campo, firma digitalmente y factura desde un solo lugar, sincronizado en la nube.</p>
+                        <div class="login-feats">
+                            <div><i class="fa-solid fa-calendar-check"></i> Programación y agenda de gestión</div>
+                            <div><i class="fa-solid fa-file-pdf"></i> Informes PDF oficiales con firma del cliente</div>
+                            <div><i class="fa-solid fa-cloud-arrow-up"></i> Datos y evidencias seguras en Supabase y R2</div>
+                        </div>
+                    </div>
+                    <p class="text-[11px] font-semibold" style="color:#52618a">GMAO Enterprise · Smart Maintenance System</p>
                 </div>
-                <form onsubmit="event.preventDefault(); executeLogin();" class="flex flex-col gap-4">
+                <form class="login-form-pane" onsubmit="event.preventDefault(); executeLogin();" autocomplete="on">
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1.5">Usuario</label>
-                        <input type="text" id="login-username" required class="input-box font-medium" placeholder="Ingresa tu usuario" autocomplete="username">
+                        <h3>Bienvenido de nuevo</h3>
+                        <p class="login-sub">Ingresa tus credenciales para acceder al sistema.</p>
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1.5">Contraseña</label>
-                        <input type="password" id="login-password" required class="input-box font-medium" placeholder="••••••••" autocomplete="current-password">
+                        <label class="lbl" for="login-username">Usuario</label>
+                        <input type="text" id="login-username" required class="login-input" placeholder="Ingresa tu usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next">
                     </div>
-                    <div id="login-error-msg" class="hidden bg-rose-50 border border-rose-200 p-3 rounded-xl text-xs text-rose-700 flex items-center gap-2 font-medium">
-                        <i class="fa-solid fa-circle-exclamation text-sm"></i><span id="login-error-text">Credenciales incorrectas.</span>
+                    <div>
+                        <label class="lbl" for="login-password">Contraseña</label>
+                        <div class="pw-wrap">
+                            <input type="password" id="login-password" required class="login-input" placeholder="••••••••" autocomplete="current-password" enterkeyhint="go">
+                            <button type="button" class="pw-eye" onclick="toggleLoginPassword()" aria-label="Mostrar u ocultar contraseña"><i id="pw-eye-icon" class="fa-solid fa-eye"></i></button>
+                        </div>
                     </div>
-                    <button type="submit" class="btn-teal w-full py-3 mt-1">
-                        <i class="fa-solid fa-right-to-bracket"></i> Iniciar Sesión
-                    </button>
+                    <div id="login-error-msg" class="login-error hidden" role="alert">
+                        <i class="fa-solid fa-circle-exclamation"></i><span id="login-error-text">Credenciales incorrectas.</span>
+                    </div>
+                    <button type="submit" id="login-submit-btn" class="btn-submit"><i class="fa-solid fa-right-to-bracket"></i> Iniciar Sesión</button>
                 </form>
             </div>
         </div>

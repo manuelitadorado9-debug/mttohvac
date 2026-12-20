@@ -2,7 +2,7 @@
 <html lang="es" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="theme-color" content="#0a1122">
     <link rel="manifest" href="/manifest.json">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
@@ -40,34 +40,47 @@
     </div>
 
     <!-- ===================== LOGIN ===================== -->
-    <div id="app-login-screen" class="modal-backdrop login" style="z-index: 10005;">
-        <div class="login-in">
-            <div class="login-brand">
+    <div id="app-login-screen" class="modal-backdrop" data-login-mode="tecnico" style="z-index: 10005;">
+        <div class="hero-stage">
+            <div class="brand-lockup">
                 <span class="login-logo"><i class="fa-solid fa-snowflake"></i></span>
-                <h1><span>Smart Maintenance</span>App de campo</h1>
-                <p>Ejecuta tus rutinas, registra evidencias y cierra órdenes con firma, incluso sin señal.</p>
-            </div>
-            <form class="login-card" onsubmit="event.preventDefault(); executeLogin();" autocomplete="on">
-                <label class="field">
-                    <span>Usuario</span>
-                    <input type="text" id="login-username" required class="input" placeholder="Tu usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next">
-                </label>
-                <label class="field">
-                    <span>Contraseña</span>
-                    <div class="pw-wrap">
-                        <input type="password" id="login-password" required class="input" placeholder="••••••••" autocomplete="current-password" enterkeyhint="go">
-                        <button type="button" class="pw-eye" onclick="toggleLoginPassword()" aria-label="Mostrar u ocultar contraseña"><i id="pw-eye-icon" class="fa-solid fa-eye"></i></button>
-                    </div>
-                </label>
-                <div id="login-error-msg" class="login-error hidden" role="alert">
-                    <i class="fa-solid fa-circle-exclamation"></i><span id="login-error-text">Credenciales incorrectas.</span>
+                <div class="brand-title">
+                    <span>Smart Maintenance</span>
+                    <h1>App de campo</h1>
+                    <p>Ejecuta tus rutinas, evidencias y firmas</p>
                 </div>
-                <button type="submit" class="btn btn-primary btn-lg btn-block"><i class="fa-solid fa-right-to-bracket"></i> Ingresar</button>
-            </form>
-            <div class="login-foot">
-                <span><i class="fa-solid fa-cloud-arrow-up"></i>Sincroniza al reconectar</span>
-                <span><i class="fa-solid fa-camera"></i>Fotos de evidencia</span>
-                <span><i class="fa-solid fa-signature"></i>Firma del cliente</span>
+            </div>
+        </div>
+        <div class="stage-wrap">
+            <div class="login-shell" id="login-shell">
+                <div class="login-shell-col">
+                    <form class="login-form-pane" onsubmit="event.preventDefault(); executeLogin();" autocomplete="on">
+                        <div>
+                            <h3>Acceso de técnico</h3>
+                            <p class="login-sub">Sincroniza al reconectar · Fotos · Firma del cliente.</p>
+                        </div>
+                        <div>
+                            <label class="lbl" for="login-username">Usuario</label>
+                            <input type="text" id="login-username" required class="login-input" placeholder="Tu usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next">
+                        </div>
+                        <div>
+                            <label class="lbl" for="login-password">Contraseña</label>
+                            <div class="pw-wrap">
+                                <input type="password" id="login-password" required class="login-input" placeholder="••••••••" autocomplete="current-password" enterkeyhint="go">
+                                <button type="button" class="pw-eye" onclick="toggleLoginPassword()" aria-label="Mostrar u ocultar contraseña"><i id="pw-eye-icon" class="fa-solid fa-eye"></i></button>
+                            </div>
+                        </div>
+                        <div id="login-error-msg" class="login-error hidden" role="alert">
+                            <i class="fa-solid fa-circle-exclamation"></i><span id="login-error-text">Credenciales incorrectas.</span>
+                        </div>
+                        <button type="submit" id="login-submit-btn" class="btn-submit"><i class="fa-solid fa-right-to-bracket"></i> Ingresar</button>
+                    </form>
+                    <div class="login-foot">
+                        <span><i class="fa-solid fa-cloud-arrow-up"></i>Sincroniza al reconectar</span>
+                        <span><i class="fa-solid fa-camera"></i>Fotos de evidencia</span>
+                        <span><i class="fa-solid fa-signature"></i>Firma del cliente</span>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
