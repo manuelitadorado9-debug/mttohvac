@@ -11409,15 +11409,30 @@ async function authPedirNuevaClave() {
 
     window.hvacFadeOutLogin = function (onDone) {
         let finished = false;
+        const anims = [];
         const done = function () {
             if (finished) return;
             finished = true;
+            anims.forEach(function (a) { try { a.cancel(); } catch (_) {} });
             if (typeof onDone === 'function') onDone();
         };
-        if (reduce()) { done(); return; }
-        screen.classList.add('is-leaving');
-        screen.addEventListener('transitionend', function h(e) { if (e.target === screen && e.propertyName === 'opacity') { screen.removeEventListener('transitionend', h); done(); } });
-        setTimeout(done, 560);
+        if (reduce() || !screen.animate) { done(); return; }
+        screen.style.pointerEvents = 'none';
+        const shell = document.getElementById('login-shell');
+        const hero = screen.querySelector('.hero-stage');
+        const ease = 'cubic-bezier(.4,0,.2,1)';
+        if (shell) anims.push(shell.animate(
+            [{ opacity: 1, transform: 'translateY(0) scale(1)' }, { opacity: 0, transform: 'translateY(-22px) scale(.97)' }],
+            { duration: 850, easing: ease, fill: 'forwards' }));
+        if (hero) anims.push(hero.animate(
+            [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.04)' }],
+            { duration: 1000, delay: 120, easing: ease, fill: 'forwards' }));
+        const main = screen.animate(
+            [{ opacity: 1, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(6px)' }],
+            { duration: 1250, delay: 150, easing: ease, fill: 'forwards' });
+        anims.push(main);
+        main.onfinish = done;
+        setTimeout(done, 1700);
     };
 
     // Oculta el login con desvanecido; la clase .hidden se aplica al terminar
@@ -11425,6 +11440,7 @@ async function authPedirNuevaClave() {
         window.hvacFadeOutLogin(function () {
             screen.classList.add('hidden');
             screen.classList.remove('is-leaving');
+            screen.style.pointerEvents = '';
         });
     };
 
