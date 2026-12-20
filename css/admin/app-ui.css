@@ -850,3 +850,11 @@ td .font-mono { overflow-wrap:anywhere; word-break:normal; line-height:1.45; }
   #app-login-screen .login-shell{opacity:1!important;transform:none!important;clip-path:none!important}
   #app-login-screen .hero-stage .login-logo{opacity:1!important;transform:none!important}
 }
+
+/* ===== Login: compatibilidad con ui-transitions (.modal-backdrop.hidden) ===== */
+#app-login-screen[data-login-mode]{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  background:radial-gradient(780px 520px at 12% 10%,var(--accent-glow),transparent 60%),radial-gradient(680px 520px at 92% 92%,var(--accent-glow-2),transparent 60%),#070d1c!important}
+#app-login-screen[data-login-mode].hidden{
+  display:none!important;opacity:0!important;visibility:hidden!important;pointer-events:none!important;transition:none!important}
+#app-login-screen[data-login-mode].hidden *{pointer-events:none!important}
