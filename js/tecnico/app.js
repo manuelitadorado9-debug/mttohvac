@@ -2320,7 +2320,7 @@ async function authPedirNuevaClave() {
             const passwordInput = document.getElementById('login-password').value.trim();
             const errorBox = document.getElementById('login-error-msg');
             const errorText = document.getElementById('login-error-text');
-            const mostrarError = msg => { errorBox.classList.remove('hidden'); errorText.innerText = msg; };
+            const mostrarError = msg => { errorBox.classList.remove('hidden'); errorText.innerText = msg; try { window.hvacLoginShake && window.hvacLoginShake(); } catch (_) {} };
 
             if (authBloqueado()) return mostrarError('Demasiados intentos fallidos. Espera 30 segundos e inténtalo de nuevo.');
             if (navigator.onLine !== false) {
@@ -2355,7 +2355,7 @@ async function authPedirNuevaClave() {
 
             errorBox.classList.add('hidden');
             beginActiveSession(matchedUser);
-            document.getElementById('app-login-screen').classList.add('hidden');
+            if (window.hvacHideLoginScreen) window.hvacHideLoginScreen(); else document.getElementById('app-login-screen').classList.add('hidden');
             syncTechUser();
             renderTechAgenda();
             window.scrollTo(0, 0);
@@ -3862,3 +3862,70 @@ async function authPedirNuevaClave() {
         });
 
     
+
+// ===== Login: teclado móvil, desvanecido, shake y bloqueo de clic externo =====
+(function () {
+    const screen = document.getElementById('app-login-screen');
+    if (!screen) return;
+    const reduce = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    function syncKeyboardSpace() {
+        if (!window.visualViewport) return;
+        const vv = window.visualViewport;
+        const diff = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+        const open = diff > 110;
+        screen.classList.toggle('kb-open', open);
+        screen.style.setProperty('--kb-pad', open ? diff + 'px' : '0px');
+    }
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncKeyboardSpace, { passive: true });
+        window.visualViewport.addEventListener('scroll', syncKeyboardSpace, { passive: true });
+    }
+    document.addEventListener('focusin', function (e) {
+        const t = e.target;
+        if (t && t.matches && t.matches('#login-username, #login-password')) {
+            setTimeout(function () { try { t.scrollIntoView({ block: 'center', behavior: reduce() ? 'auto' : 'smooth' }); } catch (_) {} }, 180);
+        }
+    });
+
+    // Bloquea el cierre por clic fuera de la tarjeta (el login nunca se cierra solo)
+    ['click', 'mousedown', 'pointerdown', 'touchstart'].forEach(function (ev) {
+        screen.addEventListener(ev, function (e) {
+            if (!e.target.closest || !e.target.closest('.login-shell')) e.stopPropagation();
+        }, false);
+    });
+
+    window.hvacFadeOutLogin = function (onDone) {
+        let finished = false;
+        const done = function () {
+            if (finished) return;
+            finished = true;
+            if (typeof onDone === 'function') onDone();
+        };
+        if (reduce()) { done(); return; }
+        screen.classList.add('is-leaving');
+        screen.addEventListener('transitionend', function h(e) { if (e.target === screen && e.propertyName === 'opacity') { screen.removeEventListener('transitionend', h); done(); } });
+        setTimeout(done, 560);
+    };
+
+    // Oculta el login con desvanecido; la clase .hidden se aplica al terminar
+    window.hvacHideLoginScreen = function () {
+        window.hvacFadeOutLogin(function () {
+            screen.classList.add('hidden');
+            screen.classList.remove('is-leaving');
+        });
+    };
+
+    window.hvacLoginShake = function () {
+        const shell = document.getElementById('login-shell');
+        if (!shell) return;
+        shell.classList.remove('is-shake'); void shell.offsetWidth; shell.classList.add('is-shake');
+    };
+
+    function ready() {
+        screen.classList.remove('is-leaving');
+        if (reduce()) screen.classList.add('is-ready');
+        else setTimeout(function () { screen.classList.add('is-ready'); }, 650);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
+})();
