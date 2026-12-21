@@ -10621,6 +10621,210 @@ async function authPedirNuevaClave() {
             applyAppFeatureVisibility();
         }
 
+        const HVAC_FINANCE_MONTHS_ES = [
+            'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+            'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+        ];
+
+        function hvacFinancialExportNormalizeDate(rawDate) {
+            if (!rawDate) return '';
+            const str = String(rawDate).trim();
+            const match = str.match(/^(\d{4}-\d{2}-\d{2})/);
+            if (match) return match[1];
+            const d = new Date(str);
+            if (isNaN(d.getTime())) return '';
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+
+        function hvacFinancialExportMonthLabel(isoDate) {
+            if (!isoDate || isoDate.length < 7) return '';
+            const parts = isoDate.split('-');
+            const year = parts[0];
+            const monthIdx = parseInt(parts[1], 10) - 1;
+            if (monthIdx < 0 || monthIdx > 11) return '';
+            return `${HVAC_FINANCE_MONTHS_ES[monthIdx]} ${year}`;
+        }
+
+        function hvacFinancialExportBuildRows(dateFrom, dateTo) {
+            const billedOrders = (workOrders || []).filter(o =>
+                String(o.status || '').toUpperCase() === 'BILLED' &&
+                o.invoice &&
+                String(o.invoice.number || '').trim()
+            );
+            const manualInvoices = hvacManualInvoicesRead().filter(item =>
+                item && item.invoice && String(item.invoice.number || '').trim()
+            );
+
+            const combined = [];
+
+            billedOrders.forEach(order => {
+                const inv = order.invoice || {};
+                const isoDate = hvacFinancialExportNormalizeDate(inv.date || order.date);
+                if (!isoDate) return;
+                if (dateFrom && isoDate < dateFrom) return;
+                if (dateTo && isoDate > dateTo) return;
+
+                const clientRec = (order.clientId != null
+                    ? clientsCatalog.find(c => c && String(c.id) === String(order.clientId))
+                    : null) || findClientRecord(order.client || order.clientName || '');
+                const clientName = hvacFinancialOrderClientName(order);
+                const costCenter = String(order.costCenterNumber || order.costCenter || getClientCostCenterNumber(clientRec) || '').trim();
+                const mtCode = billingRoutineType(order) || 'PREVENTIVO';
+                const mtLabel = mtCode === 'SIN_CLASIFICAR' ? 'Sin clasificar' : hvacMaintenanceTypeLabel(mtCode);
+                const infoParts = [
+                    order.id ? `Orden ${order.id}` : '',
+                    inv.number ? `Factura #${inv.number}` : '',
+                    order.concept || order.description || order.notes || ''
+                ].filter(Boolean);
+
+                combined.push({
+                    isoDate,
+                    valor: Number(inv.amount || 0),
+                    row: {
+                        'Valor': Number(inv.amount || 0),
+                        'Fecha': isoDate,
+                        'Mes': hvacFinancialExportMonthLabel(isoDate),
+                        'Cliente': clientName || '',
+                        'Centro de costo': costCenter,
+                        'Información': infoParts.join(' · '),
+                        'Tipo de mtto': mtLabel
+                    }
+                });
+            });
+
+            manualInvoices.forEach(item => {
+                const inv = item.invoice || {};
+                const isoDate = hvacFinancialExportNormalizeDate(inv.date || item.date);
+                if (!isoDate) return;
+                if (dateFrom && isoDate < dateFrom) return;
+                if (dateTo && isoDate > dateTo) return;
+
+                const clientRec = hvacManualInvoiceClientRecord(item);
+                const clientName = hvacManualInvoiceClientName(item);
+                const costCenter = String(item.costCenterNumber || item.costCenter || getClientCostCenterNumber(clientRec) || '').trim();
+                const mtCode = hvacManualInvoiceMaintenanceType(item);
+                const mtLabel = mtCode === 'SIN_CLASIFICAR' ? 'Sin clasificar' : hvacMaintenanceTypeLabel(mtCode);
+                const infoParts = [
+                    item.concept || 'Factura manual',
+                    inv.number ? `Factura #${inv.number}` : ''
+                ].filter(Boolean);
+
+                combined.push({
+                    isoDate,
+                    valor: Number(inv.amount || 0),
+                    row: {
+                        'Valor': Number(inv.amount || 0),
+                        'Fecha': isoDate,
+                        'Mes': hvacFinancialExportMonthLabel(isoDate),
+                        'Cliente': clientName || '',
+                        'Centro de costo': costCenter,
+                        'Información': infoParts.join(' · '),
+                        'Tipo de mtto': mtLabel
+                    }
+                });
+            });
+
+            combined.sort((a, b) => a.isoDate.localeCompare(b.isoDate));
+            return combined;
+        }
+
+        function updateFinancialExportExcelPreview() {
+            const fromEl = document.getElementById('fin-export-date-from');
+            const toEl = document.getElementById('fin-export-date-to');
+            const summaryEl = document.getElementById('fin-export-excel-summary');
+            const submitBtn = document.getElementById('fin-export-excel-submit');
+            if (!fromEl || !toEl || !summaryEl || !submitBtn) return;
+
+            const dateFrom = fromEl.value || '';
+            const dateTo = toEl.value || '';
+
+            if (dateFrom && dateTo && dateFrom > dateTo) {
+                summaryEl.innerHTML = '<span class="text-rose-600 font-bold">La fecha "Desde" no puede ser mayor que la fecha "Hasta".</span>';
+                submitBtn.disabled = true;
+                submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                return;
+            }
+
+            const records = hvacFinancialExportBuildRows(dateFrom, dateTo);
+            const totalValor = records.reduce((acc, r) => acc + (Number.isFinite(r.valor) ? r.valor : 0), 0);
+
+            if (!records.length) {
+                summaryEl.innerHTML = '<span class="text-amber-700 font-semibold">No hay registros de facturación en el rango seleccionado.</span>';
+                submitBtn.disabled = true;
+                submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                return;
+            }
+
+            summaryEl.innerHTML = `Se exportarán <b class="text-slate-900">${records.length}</b> registro(s) de facturación por un total de <b class="text-emerald-700">$ ${fmtMiles(totalValor, 0)}</b>.`;
+            submitBtn.disabled = false;
+            submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        }
+
+        function openFinancialExportExcelModal() {
+            const backdrop = document.getElementById('financial-export-excel-modal-backdrop');
+            const fromEl = document.getElementById('fin-export-date-from');
+            const toEl = document.getElementById('fin-export-date-to');
+            if (!backdrop || !fromEl || !toEl) return;
+
+            const today = hvacLocalDateValue(new Date());
+            const yearStart = today.slice(0, 4) + '-01-01';
+            if (!fromEl.value) fromEl.value = yearStart;
+            if (!toEl.value) toEl.value = today;
+
+            backdrop.classList.remove('hidden');
+            updateFinancialExportExcelPreview();
+        }
+
+        function closeFinancialExportExcelModal() {
+            const backdrop = document.getElementById('financial-export-excel-modal-backdrop');
+            if (backdrop) backdrop.classList.add('hidden');
+        }
+
+        function exportFinancialBillingExcel() {
+            if (typeof XLSX === 'undefined') {
+                return showToast('No se cargó la librería de Excel (SheetJS). Recarga la página e intenta de nuevo.', 'error');
+            }
+            const dateFrom = document.getElementById('fin-export-date-from')?.value || '';
+            const dateTo = document.getElementById('fin-export-date-to')?.value || '';
+            if (dateFrom && dateTo && dateFrom > dateTo) {
+                return showToast('La fecha "Desde" no puede ser mayor que la fecha "Hasta".', 'error');
+            }
+
+            const records = hvacFinancialExportBuildRows(dateFrom, dateTo);
+            if (!records.length) {
+                return showToast('No hay registros de facturación en el rango seleccionado.', 'error');
+            }
+
+            const rows = records.map(r => r.row);
+            const ws = XLSX.utils.json_to_sheet(rows);
+            ws['!cols'] = [
+                { wch: 16 }, // Valor
+                { wch: 13 }, // Fecha
+                { wch: 16 }, // Mes
+                { wch: 28 }, // Cliente
+                { wch: 20 }, // Centro de costo
+                { wch: 42 }, // Información
+                { wch: 18 }  // Tipo de mtto
+            ];
+
+            const range = XLSX.utils.decode_range(ws['!ref']);
+            for (let r = 1; r <= range.e.r; r++) {
+                const cellRef = XLSX.utils.encode_cell({ r, c: 0 });
+                if (ws[cellRef]) {
+                    ws[cellRef].t = 'n';
+                    ws[cellRef].z = '$#,##0';
+                }
+            }
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Facturación');
+            const fileName = `Facturacion_${dateFrom || 'inicio'}_a_${dateTo || 'fin'}.xlsx`;
+            XLSX.writeFile(wb, fileName);
+
+            closeFinancialExportExcelModal();
+            showToast(`Excel generado con ${rows.length} registro(s) de facturación.`);
+        }
+
         function isCurrentAdmin() {
             const user = systemUsers.find(u => String(u.id) === String(activeUser));
             return !!(user && isActiveUserRecord(user) && user.role === 'ADMIN' && activeSessionRole === 'ADMIN');
