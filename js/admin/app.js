@@ -10681,6 +10681,7 @@ async function authPedirNuevaClave() {
                     isoDate,
                     valor: Number(inv.amount || 0),
                     row: {
+                        'Número de factura': String(inv.number || '').trim(),
                         'Valor': Number(inv.amount || 0),
                         'Fecha': isoDate,
                         'Mes': hvacFinancialExportMonthLabel(isoDate),
@@ -10713,6 +10714,7 @@ async function authPedirNuevaClave() {
                     isoDate,
                     valor: Number(inv.amount || 0),
                     row: {
+                        'Número de factura': String(inv.number || '').trim(),
                         'Valor': Number(inv.amount || 0),
                         'Fecha': isoDate,
                         'Mes': hvacFinancialExportMonthLabel(isoDate),
@@ -10798,6 +10800,7 @@ async function authPedirNuevaClave() {
             const rows = records.map(r => r.row);
             const ws = XLSX.utils.json_to_sheet(rows);
             ws['!cols'] = [
+                { wch: 18 }, // Número de factura
                 { wch: 16 }, // Valor
                 { wch: 13 }, // Fecha
                 { wch: 16 }, // Mes
@@ -10809,7 +10812,7 @@ async function authPedirNuevaClave() {
 
             const range = XLSX.utils.decode_range(ws['!ref']);
             for (let r = 1; r <= range.e.r; r++) {
-                const cellRef = XLSX.utils.encode_cell({ r, c: 0 });
+                const cellRef = XLSX.utils.encode_cell({ r, c: 1 });
                 if (ws[cellRef]) {
                     ws[cellRef].t = 'n';
                     ws[cellRef].z = '$#,##0';
